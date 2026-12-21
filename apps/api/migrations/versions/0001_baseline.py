@@ -10,6 +10,7 @@ Revises:
 Created: 2026-12-21
 """
 
+import json
 from collections.abc import Sequence
 from typing import Any
 
@@ -240,7 +241,12 @@ def upgrade() -> None:
         postgresql.insert(algorithm_versions)
         .values(
             version="hybrid-1.0.0",
-            config=HYBRID_1_0_0_CONFIG,
+            # JSON text cast to JSONB renders both online and in offline `--sql` mode;
+            # a dict bind value has no literal form for offline SQL.
+            config=sa.cast(
+                sa.literal(json.dumps(HYBRID_1_0_0_CONFIG, sort_keys=True), type_=sa.Text()),
+                postgresql.JSONB,
+            ),
             description=(
                 "Hybrid content + uncertainty-aware mood-fit scorer, version 1. "
                 "Weights are initial hypotheses (RECOMMENDATION_ENGINE.md section 12)."
