@@ -7,6 +7,7 @@ are immutable once pinned: ``verify`` fails if a file is missing or its SHA-256 
 from __future__ import annotations
 
 import hashlib
+import re
 from dataclasses import dataclass
 from datetime import date
 from enum import StrEnum
@@ -117,6 +118,40 @@ def pin_manifest(manifest: Manifest, data_root: Path) -> Manifest:
             )
         pinned.append(entry)
     return manifest.model_copy(update={"files": pinned})
+
+
+_UNPINNED_ENTRY = re.compile(
+    r"^(?P<head>(?P<lead>[ \t]*)- path: (?P<path>\S+)[ \t]*\r?\n)"
+    r"(?P<indent>[ \t]+)sha256: null[ \t]*\r?\n",
+    re.MULTILINE,
+)
+
+
+def pin_manifest_file(path: Path, data_root: Path) -> Manifest:
+    """Write checksums and sizes for present, unpinned files into the YAML text in place.
+
+    Editing the text keeps comments and layout. The result is re-validated, and it must equal
+    ``pin_manifest`` of the original, so the text edit can never diverge from the model.
+    """
+    original = load_manifest(path)
+    expected = pin_manifest(original, data_root)
+    sizes = {entry.path: entry for entry in expected.files}
+
+    def fill(match: re.Match[str]) -> str:
+        entry = sizes.get(match.group("path"))
+        if entry is None or entry.sha256 is None:
+            return match.group(0)
+        indent = match.group("indent")
+        return (
+            f'{match.group("head")}{indent}sha256: "{entry.sha256}"\n{indent}bytes: {entry.bytes}\n'
+        )
+
+    text = _UNPINNED_ENTRY.sub(fill, path.read_text(encoding="utf-8"))
+    updated = Manifest.model_validate(yaml.safe_load(text))
+    if updated != expected:
+        raise ValueError(f"{path}: could not pin in place; edit the manifest by hand")
+    path.write_text(text, encoding="utf-8", newline="\n")
+    return updated
 
 
 def manifest_digest(manifest: Manifest) -> str:

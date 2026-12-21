@@ -78,12 +78,12 @@ Spotify is **excluded from the MVP**. A possible V2 adapter would let a user lin
 
 - 1,802 items: 58 full-length songs and 1,744 excerpts of 45 seconds, from Free Music Archive, Jamendo and MedleyDB.
 - Valence and arousal annotations, both continuous (per second / 2 Hz) and static per song. Provided openSMILE features.
-- **Licence:** the DEAM manual states the dataset is published under a **Non-Commercial Creative Commons (BY-NC)** licence. Audio is Creative Commons per track. Publications must cite Aljanaki, Yang & Soleymani (2017), *PLOS ONE*. The manual adds that it comes "as is", with no guarantee of correctness.
+- **Licence:** the DEAM manual states the dataset is published under a **Non-Commercial Creative Commons (BY-NC)** licence. Audio is Creative Commons per track. Publications must cite Aljanaki, Yang & Soleymani (2017), *PLOS ONE*. The manual adds that it comes "as is", with no guarantee of correctness. *Verified from the official manual PDF (dated 26 April 2018, §3 "Terms of Use") on 2026-12-21.*
 - **Implication:** models trained on DEAM are for **non-commercial use** (recorded in the model card and in `intel.model_versions.license_constraints`).
 
 ### 4.2 MTG-Jamendo
 
-- Over 55,000 full audio tracks. The split files cover 55,525 tracks with 87 genre, 40 instrument and 56 mood/theme tags. The mood/theme file lists 18,486 tracks and 59 tags (the counts differ between files and papers; verify in M0).
+- Over 55,000 full audio tracks. *Measured in M0 (2026-12-21):* the full `autotagging.tsv` has **55,609 tracks with 95 genre, 41 instrument and 59 mood/theme tags** (195 in total); the mood/theme file has 18,486 tracks. The often-quoted 55,525 tracks with 87/40/56 tags apply only to the official train/test splits, which drop a few tags. Upstream `autotagging.tsv` is a symlink to `raw_30s_cleantags_50artists.tsv`.
 - **Licence:** code Apache 2.0, **metadata CC BY-NC-SA 4.0**, audio under per-track CC licences. Made available "solely for non-commercial research and academic use". Other use requires written authorisation from Jamendo S.A.
 - **Value:** its track IDs map to Jamendo, so its mood/theme and instrument tags can enrich our catalogue and support tag-based context rules (e.g. "instrumental"). It is also a much larger corpus for audio experiments.
 
@@ -153,8 +153,8 @@ None of the following has been verified yet. This is a research list.
 ## 9. Re-verification checklist (M0 and before launch)
 
 - [ ] Jamendo API terms page and developer docs: any change since the 2013 version? Rate limits? Analysis or caching permission?
-- [ ] MTG-Jamendo README licence and tag counts
-- [ ] DEAM manual licence section (read the official PDF directly; the licence text above was seen in a mirror and summaries)
+- [x] MTG-Jamendo README licence and tag counts (2026-12-21: licence unchanged; counts resolved, see §4.2)
+- [x] DEAM manual licence section (2026-12-21: official PDF read; BY-NC for non-profit work confirmed)
 - [ ] MusicBrainz rate-limiting page and data licence page
 - [ ] Spotify Developer Policy version and Development Mode limits (only if V2 linking is pursued)
 - [ ] Each pretrained model's LICENSE file before any use

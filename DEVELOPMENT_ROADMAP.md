@@ -87,8 +87,9 @@ flowchart LR
 | 0.5 | Done | Contrast, landmark and axe tests; 94 KB gzipped JS (budget 250 KB). |
 | 0.6 | Written, not yet run | Needs a hosted repository (product-owner choice). |
 | 0.7 | Done | [docs/adr](docs/adr/README.md) |
-| 0.8–0.10 | Tooling ready, tested on synthetic data | Blocked on the Jamendo client ID and approved dataset downloads. See [SPIKE-M0.md](docs/experiments/SPIKE-M0.md). |
-| 0.11 | Not started | |
+| 0.8–0.9 | Tooling ready, tested on synthetic data | 0.8 is blocked on the Jamendo client ID; 0.9 needs a folder of permitted audio. See [SPIKE-M0.md](docs/experiments/SPIKE-M0.md). |
+| 0.10 | Done (2026-12-21), except the Jamendo ID overlap | DEAM: 1,802 songs, 100% artist coverage, noisy labels, Q2/Q4 under-represented. MTG-Jamendo: 55,609 tracks, 95/41/59 tags. The overlap needs spike A. |
+| 0.11 | Partly done | DEAM and MTG-Jamendo licences verified from primary sources; Jamendo API terms still to check. |
 | 0.12 | Tooling ready | `mm-ml r1 split` and `mm-ml r1 baseline-mean`; the notebook follows once DEAM is downloaded. |
 
 **Exit criteria**

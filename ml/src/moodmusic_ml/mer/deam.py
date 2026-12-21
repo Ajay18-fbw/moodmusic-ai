@@ -7,7 +7,9 @@ Anything we cannot interpret raises a ValueError instead of being guessed.
 
 from __future__ import annotations
 
+import csv
 import re
+import warnings
 from collections.abc import Iterable, Sequence
 from pathlib import Path
 
@@ -36,9 +38,29 @@ def find_files(root: Path, pattern: str) -> list[Path]:
 
 
 def _read_csv(path: Path) -> pd.DataFrame:
-    frame = pd.read_csv(
-        path, sep=None, engine="python", skipinitialspace=True, encoding_errors="replace"
-    )
+    """Comma-separated, read against the header's column count.
+
+    DEAM's metadata_2014.csv ends each row with an unquoted, variable-length list of last.fm
+    tags, so rows can have more fields than the header. Extra trailing fields are dropped (the
+    columns we use come first), and ``index_col=False`` stops pandas from silently turning
+    leading columns into an index, which would shift every column.
+    """
+    with path.open(encoding="utf-8", errors="replace", newline="") as handle:
+        header_width = len(next(csv.reader(handle), []))
+    if header_width == 0:
+        raise ValueError(f"{path.name}: empty file or missing header")
+    with warnings.catch_warnings():
+        # The dropped trailing tags are intentional; pandas warns about "loss of data".
+        warnings.simplefilter("ignore", pd.errors.ParserWarning)
+        frame = pd.read_csv(
+            path,
+            sep=",",
+            engine="python",
+            index_col=False,
+            skipinitialspace=True,
+            encoding_errors="replace",
+            on_bad_lines=lambda fields: fields[:header_width],
+        )
     frame.columns = [normalise_column(column) for column in frame.columns]
     return frame
 

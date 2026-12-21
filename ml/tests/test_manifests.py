@@ -87,3 +87,36 @@ def test_pin_fills_only_unpinned_files_and_round_trips(tmp_path: Path) -> None:
 def test_rejects_unsafe_or_malformed_entries(entry: dict[str, object]) -> None:
     with pytest.raises(ValidationError):
         _manifest([entry])
+
+
+def test_pin_in_place_keeps_comments_and_existing_pins(tmp_path: Path) -> None:
+    from moodmusic_ml.manifests import pin_manifest_file
+
+    (tmp_path / "raw").mkdir()
+    (tmp_path / "raw" / "a.bin").write_bytes(b"alpha")
+    path = tmp_path / "demo.yaml"
+    path.write_text(
+        "name: demo  # inline comment\n"
+        'version: "1"\n'
+        "source_url: https://example.org/demo\n"
+        "license: CC BY 4.0\n"
+        "commercial_use: true\n"
+        "files:\n"
+        "  # explains file a\n"
+        "  - path: raw/a.bin\n"
+        "    sha256: null\n"
+        "  - path: raw/not-downloaded.bin\n"
+        "    sha256: null\n"
+        "  - path: raw/already.bin\n"
+        f'    sha256: "{"e" * 64}"\n',
+        encoding="utf-8",
+    )
+    pinned = pin_manifest_file(path, tmp_path)
+    text = path.read_text(encoding="utf-8")
+    assert "# explains file a" in text
+    assert "# inline comment" in text
+    assert f'sha256: "{hashlib.sha256(b"alpha").hexdigest()}"' in text
+    assert "bytes: 5" in text
+    assert pinned.files[1].sha256 is None
+    assert pinned.files[2].sha256 == "e" * 64
+    assert load_manifest(path) == pinned

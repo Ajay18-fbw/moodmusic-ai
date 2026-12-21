@@ -143,3 +143,31 @@ def test_cli_split_then_baseline(deam_dir: Path, tmp_path: Path) -> None:
     test_ids = set(read_ids(split_dir / "test_ids.txt"))
     assert sum(f["validation_size"] for f in record["results"]["per_fold"]) == len(dev_ids)
     assert not dev_ids & test_ids
+
+
+def test_metadata_quirks_from_the_real_files(tmp_path: Path) -> None:
+    """Shapes seen in the real DEAM metadata (values invented): quoted tabs (2013), unquoted
+    variable-length tag lists making rows wider than the header (2014), a trailing comma (2015)."""
+    (tmp_path / "metadata_2013.csv").write_text(
+        'song_id,file_name,Artist,Song title\r\n2,"\t2.mp3","Band One\t","\tSong\t"\r\n',
+        encoding="utf-8",
+    )
+    (tmp_path / "metadata_2014.csv").write_text(
+        "Id,Artist,Album,Track,Genre,last.fm labels\r\n"
+        "1001,Band Two,Album,Track,Rock,tag-a,tag-b,tag-c,tag-d\r\n"
+        "1002,Band Three,Album,Track,Pop,tag-a\r\n"
+        "1003,Band Four,Album,Track,Folk,tag-a,tag-b\r\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "metadata_2015.csv").write_text(
+        "id,Filename,title,artist,album,genre,\r\n2001,f,Title,Band Five,n/a,Rock,\r\n",
+        encoding="utf-8",
+    )
+    metadata = load_metadata(sorted(tmp_path.glob("metadata_*.csv")))
+    assert dict(zip(metadata["song_id"], metadata["artist"], strict=True)) == {
+        2: "Band One",
+        1001: "Band Two",
+        1002: "Band Three",
+        1003: "Band Four",
+        2001: "Band Five",
+    }

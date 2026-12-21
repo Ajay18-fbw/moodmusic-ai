@@ -13,10 +13,10 @@ import typer
 
 from moodmusic_ml.manifests import (
     FileStatus,
-    dump_manifest,
     load_manifest,
     manifest_digest,
     pin_manifest,
+    pin_manifest_file,
     verify_manifest,
 )
 from moodmusic_ml.runs import run_metadata, write_json
@@ -68,12 +68,14 @@ def manifest_hash(
     write: Annotated[bool, typer.Option(help="Write the checksums into the manifest.")] = False,
 ) -> None:
     """Compute checksums for downloaded files that are not pinned yet."""
-    pinned = pin_manifest(load_manifest(manifest_path), data_root)
+    if write:
+        pinned = pin_manifest_file(manifest_path, data_root)
+    else:
+        pinned = pin_manifest(load_manifest(manifest_path), data_root)
     for entry in pinned.files:
         typer.echo(f"{entry.sha256 or '(file not present)':<64}  {entry.path}")
     if write:
-        dump_manifest(pinned, manifest_path)
-        typer.echo(f"updated {manifest_path} (YAML comments are not preserved)")
+        typer.echo(f"updated {manifest_path} in place (comments kept)")
 
 
 # ------------------------------------------------------------------ spikes
