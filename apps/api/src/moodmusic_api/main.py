@@ -1,0 +1,51 @@
+"""Application factory.
+
+Run locally:  uv run uvicorn moodmusic_api.main:create_app --factory --reload
+"""
+
+from __future__ import annotations
+
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+
+from moodmusic_api.core.config import Settings, get_settings
+from moodmusic_api.core.db import create_engine
+from moodmusic_api.core.errors import register_exception_handlers
+from moodmusic_api.core.logging import configure_logging, get_logger
+from moodmusic_api.core.middleware import RequestContextMiddleware
+from moodmusic_api.modules.ops.router import router as ops_router
+
+API_PREFIX = "/api/v1"
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    settings = settings or get_settings()
+    configure_logging(level=settings.log_level, json=settings.log_json)
+    log = get_logger(__name__)
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        app.state.engine = create_engine(settings)
+        log.info("app.started", environment=settings.environment.value, version=settings.version)
+        try:
+            yield
+        finally:
+            await app.state.engine.dispose()
+            log.info("app.stopped")
+
+    app = FastAPI(
+        title="MoodMusic AI API",
+        version=settings.version,
+        lifespan=lifespan,
+        docs_url=f"{API_PREFIX}/docs" if settings.docs_enabled else None,
+        openapi_url=f"{API_PREFIX}/openapi.json" if settings.docs_enabled else None,
+        redoc_url=None,
+    )
+    app.state.settings = settings
+
+    register_exception_handlers(app)
+    app.add_middleware(RequestContextMiddleware, max_body_bytes=settings.max_body_bytes)
+    app.include_router(ops_router, prefix=API_PREFIX)
+    return app

@@ -1,0 +1,21 @@
+name: mtg_jamendo
+version: "2026-12-metadata"
+source_url: https://github.com/MTG/mtg-jamendo-dataset
+license: "Code Apache-2.0; metadata CC BY-NC-SA 4.0; audio per-track Creative Commons. Non-commercial research and academic use only."
+commercial_use: false
+citation: "Bogdanov, Won, Tovstogan, Porter & Serra (2019). The MTG-Jamendo Dataset for Automatic Music Tagging. ICML 2019 Workshop on ML for Music Discovery"
+downloaded_at: null
+files:
+  # Metadata only in M0. Audio is not needed for the spike.
+  - path: raw/mtg-jamendo/autotagging.tsv
+    sha256: null
+  - path: raw/mtg-jamendo/autotagging_genre.tsv
+    sha256: null
+  - path: raw/mtg-jamendo/autotagging_instrument.tsv
+    sha256: null
+  - path: raw/mtg-jamendo/autotagging_moodtheme.tsv
+    sha256: null
+notes: >-
+  Not downloaded yet. TSV columns: TRACK_ID, ARTIST_ID, ALBUM_ID, PATH, DURATION, then one tag per
+  column ("genre---rock", "mood/theme---calm"). TRACK_ID "track_0000214" maps to Jamendo track 214.
+  Tags are NC-licensed: store their source so they can be dropped if the product becomes commercial.

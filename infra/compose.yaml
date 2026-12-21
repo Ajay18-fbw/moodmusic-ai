@@ -1,0 +1,84 @@
+# Local development stack (SYSTEM_ARCHITECTURE.md section 8.1).
+#   docker compose -f infra/compose.yaml --env-file .env up --build
+# Services bind to 127.0.0.1 only. Mail catcher, scheduler and MLflow are added with the
+# milestones that need them (M2 email, M1 jobs, R1 experiment tracking).
+name: moodmusic
+
+x-api-env: &api-env
+  MM_ENVIRONMENT: development
+  MM_DATABASE_URL: postgresql+asyncpg://moodmusic:${MM_POSTGRES_PASSWORD:?set MM_POSTGRES_PASSWORD in .env}@postgres:5432/moodmusic
+  MM_LOG_JSON: "false"
+  MM_LOG_LEVEL: INFO
+
+services:
+  postgres:
+    image: pgvector/pgvector:0.8.0-pg17
+    environment:
+      POSTGRES_USER: moodmusic
+      POSTGRES_PASSWORD: ${MM_POSTGRES_PASSWORD:?set MM_POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: moodmusic
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U moodmusic -d moodmusic"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  migrate:
+    build:
+      context: ..
+      dockerfile: infra/docker/api.Dockerfile
+    command: ["alembic", "-c", "apps/api/alembic.ini", "upgrade", "head"]
+    environment: *api-env
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api:
+    build:
+      context: ..
+      dockerfile: infra/docker/api.Dockerfile
+    command:
+      - uvicorn
+      - moodmusic_api.main:create_app
+      - --factory
+      - --host=0.0.0.0
+      - --port=8000
+      - --no-access-log
+      - --reload
+      - --reload-dir=/app/apps/api/src
+      - --reload-dir=/app/packages/moodmusic_core/src
+    environment: *api-env
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - ../apps/api/src:/app/apps/api/src:ro
+      - ../apps/api/migrations:/app/apps/api/migrations:ro
+      - ../packages/moodmusic_core/src:/app/packages/moodmusic_core/src:ro
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  web:
+    image: node:24-alpine
+    working_dir: /app
+    command: sh -c "npm install -g pnpm@10 && pnpm install --frozen-lockfile && pnpm --dir apps/web exec vite --host 0.0.0.0"
+    environment:
+      MM_WEB_API_PROXY: http://api:8000
+    ports:
+      - "127.0.0.1:5173:5173"
+    volumes:
+      - ..:/app
+      # Keep Linux node_modules inside the container, separate from the host's.
+      - web_root_modules:/app/node_modules
+      - web_app_modules:/app/apps/web/node_modules
+    depends_on:
+      - api
+
+volumes:
+  pgdata:
+  web_root_modules:
+  web_app_modules:

@@ -1,0 +1,23 @@
+[project]
+name = "moodmusic-api"
+version = "0.1.0"
+description = "MoodMusic AI API: FastAPI modular monolith"
+requires-python = ">=3.12,<3.14"
+dependencies = [
+  "moodmusic-core",
+  "fastapi>=0.115",
+  "uvicorn[standard]>=0.32",
+  "pydantic>=2.9",
+  "pydantic-settings>=2.6",
+  "sqlalchemy[asyncio]>=2.0.36",
+  "asyncpg>=0.30",
+  "alembic>=1.14",
+  "structlog>=24.4",
+]
+
+[tool.uv.sources]
+moodmusic-core = { workspace = true }
+
+[build-system]
+requires = ["uv_build>=0.9.0,<0.15.0"]
+build-backend = "uv_build"

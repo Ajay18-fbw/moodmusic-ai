@@ -1,0 +1,534 @@
+# MoodMusic AI: API Specification
+
+Version 0.1 (draft for approval) · 2026-12-20 · REST/JSON · Base path `/api/v1`
+
+Once implementation starts, the **source of truth is the generated OpenAPI 3.1 document** (`/api/v1/openapi.json`, produced by FastAPI from Pydantic schemas). This document is the design contract it must match. Contract tests in CI compare the two, and any divergence must update this file.
+
+---
+
+## 1. Conventions
+
+| Topic | Convention |
+|---|---|
+| Transport | HTTPS only. Same-origin with the SPA (`https://app.<domain>/api/v1`), so no CORS is enabled in production. |
+| Format | `application/json; charset=utf-8`. Errors use `application/problem+json` (RFC 9457). |
+| Naming | `snake_case` JSON fields. Plural resource nouns. |
+| IDs | UUID strings for entities. Integer IDs for plays, recommendation items and feedback events. |
+| Time | ISO 8601 with offset, always UTC in responses (`2026-12-20T18:04:11Z`). Daily logs use `local_date` (`YYYY-MM-DD`). |
+| Versioning | URI major version (`/api/v1`). Additive changes are non-breaking. Breaking changes require `/api/v2` and a deprecation window. |
+| Pagination | Cursor-based. `?limit=` (default 20, max 100) and `&cursor=`. Responses have the shape `{"items": [...], "next_cursor": "opaque" \| null}`. |
+| Filtering | Explicit query parameters (`from`, `to`, `genre`, `bpm_min` and so on). No generic query language. |
+| Auth | `Authorization: Bearer <access_token>` on all endpoints except those marked **public**. |
+| Request IDs | Every response includes `X-Request-ID`. A client-supplied value is echoed back if it is a valid UUID. |
+| Idempotency (P1) | `Idempotency-Key` header on `POST /plays`, `POST /mood-checkins` and `POST /feedback`. Responses are replayed for 24 hours. This needs an `ops.idempotency_keys` table, added with the implementation. |
+| Caching | Public catalogue `GET`s send `ETag` and `Cache-Control: public, max-age=300`. Personal data sends `Cache-Control: no-store`. |
+
+---
+
+## 2. Authentication
+
+### 2.1 Token model
+
+| Token | Form | Lifetime | Storage (client) |
+|---|---|---|---|
+| Access token | JWT (HS256, `kid` header for key rotation). Claims: `sub` (user id), `sid` (session id), `role`, `iat`, `exp`, `iss`, `aud`. | 15 minutes | **Memory only**, never localStorage |
+| Refresh token | Opaque 256-bit random value. Only a SHA-256 hash is stored server-side. | 30 days, rotated on every use | Cookie `mm_refresh`: `HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth` |
+
+- **Rotation and reuse detection:** each `POST /auth/refresh` invalidates the presented token and issues a new one in the same *family*. If a rotated token is presented again, the whole family is revoked (it may have been stolen), and an `ops.audit_events` row is written with `action='refresh_reuse_detected'`.
+- **CSRF:** only the `/auth/refresh` and `/auth/logout` endpoints use the cookie. They require `SameSite=Strict`, an `Origin` header matching the app origin, and the header `X-Requested-With: moodmusic`. All other endpoints use bearer tokens, so CSRF does not apply to them.
+
+### 2.2 Endpoints
+
+#### `POST /auth/register` (public)
+
+```json
+// request
+{ "email": "sam@example.com", "password": "correct horse battery staple",
+  "display_name": "Sam", "timezone": "Europe/London", "age_confirmed": true }
+// 201 Created  (+ Set-Cookie: mm_refresh=…)
+{ "user": { "id": "0193f1d2-…", "email": "sam@example.com", "display_name": "Sam",
+            "timezone": "Europe/London", "onboarding_completed": false },
+  "access_token": "eyJ…", "token_type": "Bearer", "expires_in": 900 }
+```
+
+Validation: the password must be at least 12 characters, not on the common-password list, and not contain the email's local part. `age_confirmed` must be `true` (18+ during the beta).
+
+> **Enumeration note:** in the MVP an already-registered email returns `409 email-unavailable`, which is rate-limited. When email verification (P1) ships, registration switches to a non-enumerating `202` "check your inbox" flow. See [SECURITY_AND_PRIVACY.md](SECURITY_AND_PRIVACY.md) §3.
+
+#### `POST /auth/login` (public)
+
+`{ "email": "…", "password": "…" }`
+
+- **200:** same shape as register, and sets the cookie.
+- **401** `invalid-credentials`: a single generic message for both an unknown email and a wrong password.
+- **409** `account-pending-deletion`: the account is in its deletion grace period. The response body links to `POST /auth/deletion/cancel`.
+
+#### `POST /auth/refresh` (cookie)
+
+- **200** `{ "access_token": "…", "expires_in": 900 }` and sets a new cookie.
+- **401** `unauthenticated` if the token is missing, expired or revoked.
+
+#### `POST /auth/logout` (cookie)
+
+Revokes the session family and clears the cookie. Returns **204**.
+
+#### `POST /auth/deletion/cancel` (public)
+
+`{ "email": "…", "password": "…" }` cancels a pending deletion during the grace period. Returns **200** with tokens, like login.
+
+#### Password reset and email verification (P1)
+
+`POST /auth/password/forgot` `{email}` always returns **202**, whether or not the email exists.
+
+`POST /auth/password/reset` `{token, new_password}` returns **204**. It revokes all sessions.
+
+`POST /auth/email/verify` `{token}` returns **204**.
+
+---
+
+## 3. Errors
+
+All errors use RFC 9457 problem details:
+
+```json
+{
+  "type": "https://moodmusic.app/problems/consent-required",
+  "title": "Consent required",
+  "status": 403,
+  "detail": "Insights require the 'wellbeing_insights' consent.",
+  "instance": "/api/v1/insights/summary",
+  "request_id": "0193f1d9-7c1e-7a55-9d1c-4e5d0f6a1b22",
+  "purpose": "wellbeing_insights"
+}
+```
+
+| `type` suffix | Status | When | Extra fields |
+|---|---|---|---|
+| `validation-error` | 422 | The body or query fails schema or business validation | `errors: [{loc, msg, code}]` |
+| `unauthenticated` | 401 | Missing, invalid or expired token | n/a |
+| `invalid-credentials` | 401 | Login failed (generic) | n/a |
+| `forbidden` | 403 | Authenticated but not allowed (e.g. not the owner, not an admin) | n/a |
+| `consent-required` | 403 | The operation needs a consent the user hasn't granted | `purpose` |
+| `not-found` | 404 | The resource doesn't exist **or isn't visible to the caller** (no existence leak) | n/a |
+| `email-unavailable` | 409 | Registration with an existing email (MVP only) | n/a |
+| `account-pending-deletion` | 409 | Login during the deletion grace period | `cancel_url` |
+| `conflict` | 409 | State conflict (e.g. a concurrent playlist edit) | n/a |
+| `payload-too-large` | 413 | Body over its limit (default 64 KB) | n/a |
+| `rate-limited` | 429 | Rate limit hit | `Retry-After` header |
+| `provider-unavailable` | 503 | An upstream provider failed and there is no fallback | `provider` |
+| `service-unavailable` | 503 | The service is not ready (e.g. database unreachable or migrations pending); returned by `/readyz` | `checks` |
+| `internal` | 500 | Unhandled error. The detail is generic, and `request_id` is for support. | n/a |
+
+Internal exception text, stack traces and SQL are **never** included in responses.
+
+---
+
+## 4. Endpoint catalogue
+
+**Auth column:** P = public, U = user, A = admin, C(purpose) = user plus that consent.
+**Rel column:** MVP, P1 or V2.
+
+### 4.1 Identity, preferences, consents and privacy
+
+| Method | Path | Auth | Rel | Purpose |
+|---|---|---|---|---|
+| GET | `/me` | U | MVP | Profile + onboarding state |
+| PATCH | `/me` | U | MVP | Update display name, timezone |
+| PUT | `/me/password` | U | MVP | Change password (needs the current password; revokes other sessions) |
+| GET / PUT | `/me/preferences` | U | MVP | Discovery level, default goal, explicit filter, favourite and blocked genres |
+| GET | `/me/consents` | U | MVP | Current state of every consent purpose + policy version |
+| PUT | `/me/consents/{purpose}` | U | MVP | Grant or withdraw (`{"granted": bool}`) |
+| GET | `/onboarding/taste-grid` | U | MVP | ~24 playable tracks sampled across the Mood Field and genres |
+| POST | `/me/onboarding/taste` | U | MVP | Submit genres + liked track IDs; marks onboarding complete |
+| POST | `/me/export` | U | MVP | Start an export → `202 {request_id}` |
+| GET | `/me/export/{request_id}` | U | MVP | Status, and a signed download URL when ready (expires in 7 days) |
+| DELETE | `/me/wellbeing` | U | MVP | Delete all check-ins and daily logs (hard delete) |
+| DELETE | `/me` | U | MVP | Request account deletion (`{"password": "…"}`) → `202` |
+
+### 4.2 Catalogue and discovery
+
+| Method | Path | Auth | Rel | Purpose |
+|---|---|---|---|---|
+| GET | `/search?q=&types=track,artist,album&limit=&cursor=` | U | MVP | Typo-tolerant search |
+| GET | `/tracks/{id}` | U | MVP | Track metadata, artists, album, licence, attribution, `playable` |
+| GET | `/tracks/{id}/intelligence` | U | MVP | Features, emotion prediction, provenance, percentiles, explainers |
+| GET | `/tracks/{id}/similar?limit=10` | U | MVP | Content-KNN neighbours with per-feature similarity breakdown |
+| GET | `/artists/{id}` · `/artists/{id}/tracks` | U | MVP | Artist page data |
+| GET | `/albums/{id}` | U | MVP | Album + tracks |
+| GET | `/browse/genres` · `/browse/tags?category=mood` | U | MVP | Taxonomies |
+| GET | `/browse/mood-regions` | U | MVP | Named Mood Field regions with bounds |
+| GET | `/browse/tracks?genre=&tag=&mood_region=&bpm_min=&bpm_max=&key=&mode=&cursor=` | U | MVP | Filtered browse |
+
+### 4.3 Playback and plays
+
+| Method | Path | Auth | Rel | Purpose |
+|---|---|---|---|---|
+| GET | `/tracks/{id}/playback` | U | MVP | Resolve a playable source (stream, embed or unavailable) |
+| POST | `/plays` | U | MVP | Log a play start |
+| PATCH | `/plays/{id}` | U | MVP | Progress or end (`ms_played`, `end_reason`) |
+
+### 4.4 Mood (self-report)
+
+| Method | Path | Auth | Rel | Purpose |
+|---|---|---|---|---|
+| POST | `/mood-checkins` | C(mood_tracking) | MVP | Store a check-in |
+| GET | `/mood-checkins?from=&to=&cursor=` | U | MVP | List own check-ins |
+| GET / PATCH / DELETE | `/mood-checkins/{id}` | U | MVP | Read, edit or hard-delete one check-in |
+| PUT | `/daily-logs/{local_date}` | C(mood_tracking) | P1 | Upsert the daily sleep, energy and focus log |
+| GET | `/daily-logs?from=&to=` | U | P1 | List |
+| DELETE | `/daily-logs/{local_date}` | U | P1 | Hard delete |
+
+### 4.5 Recommendations and explanations
+
+| Method | Path | Auth | Rel | Purpose |
+|---|---|---|---|---|
+| POST | `/recommendations` | U | MVP | Generate a ranked list for a context |
+| GET | `/recommendations/{request_id}` | U | MVP | Re-fetch a previous result (owner only) |
+| GET | `/recommendation-items/{item_id}/explanation` | U | MVP | Detailed explanation from the stored trace |
+| POST | `/recommendations/{request_id}/playlist` | U | MVP | Save as a generated playlist |
+
+### 4.6 Feedback, library, playlists and history
+
+| Method | Path | Auth | Rel | Purpose |
+|---|---|---|---|---|
+| POST | `/feedback` | U | MVP | like, unlike, dislike, undislike, save, unsave, not_for_me (+reason), fit_rating (P1) |
+| GET | `/me/ratings?rating=like\|dislike&cursor=` | U | MVP | Liked or disliked tracks |
+| GET | `/me/library/tracks?cursor=` | U | MVP | Saved tracks |
+| PUT / DELETE | `/me/library/tracks/{track_id}` | U | MVP | Save or unsave (also records a feedback event) |
+| GET / POST | `/playlists` | U | MVP | List own playlists / create |
+| GET / PATCH / DELETE | `/playlists/{id}` | U | MVP | Read, rename/describe, delete |
+| POST | `/playlists/{id}/tracks` | U | MVP | Add tracks (`{"track_ids": [...], "position": null}`) |
+| PUT | `/playlists/{id}/tracks/order` | U | MVP | Replace the order (`{"track_ids_in_order": [...]}`) |
+| DELETE | `/playlists/{id}/tracks/{position}` | U | MVP | Remove one entry |
+| GET | `/me/history?from=&to=&filter=completed\|skipped&cursor=` | U | MVP | Play history |
+| DELETE | `/me/history/{play_id}` · `/me/history` | U | MVP | Delete one entry / all history |
+
+### 4.7 Insights
+
+| Method | Path | Auth | Rel | Purpose |
+|---|---|---|---|---|
+| GET | `/insights/summary?period=7d\|30d\|90d` | C(wellbeing_insights) | MVP | Headline cards + sufficiency state |
+| GET | `/insights/mood-trends?period=&metrics=valence,arousal,energy,stress,focus` | C(wellbeing_insights) | MVP | Daily series + rolling 7-day mean |
+| GET | `/insights/listening?period=` | U | MVP | Listening summary (minutes, top artists/tags, Mood Field distribution, time-of-day) |
+| GET | `/insights/overlay?period=` | C(wellbeing_insights) | P1 | Check-ins and listening on one timeline |
+| GET | `/insights/patterns?period=` | C(wellbeing_insights) | V2 | Statistical pattern insights with CIs |
+
+> `/insights/listening` uses only listening data, so it needs no wellbeing consent.
+
+### 4.8 Admin (aggregate-only, k ≥ 5)
+
+| Method | Path | Auth | Rel | Purpose |
+|---|---|---|---|---|
+| GET | `/admin/catalog/health` | A | P1 | Playable coverage, feature coverage, source status counts, last ingestion runs |
+| GET | `/admin/models` | A | P1 | Model versions, stages, metrics, licence constraints |
+| GET | `/admin/recommendations/metrics?algorithm_version=&from=&to=` | A | P1 | Online metrics with sample sizes + 95% CIs |
+| GET | `/admin/jobs?job_name=&limit=` | A | P1 | Recent job runs |
+
+### 4.9 V2
+
+| Method | Path | Auth | Purpose |
+|---|---|---|---|
+| POST / GET | `/companion/conversations` | U | Create / list |
+| GET / DELETE | `/companion/conversations/{id}` | U | Read / delete |
+| POST | `/companion/conversations/{id}/messages` | U (+C(companion_personal_context) for personal tools) | Send a message. The response is an SSE stream (`text/event-stream`) of `delta`, `tool_status`, `track_cards` and `done` events. |
+| POST | `/journeys` | U | Build a listening arc (`start`, `target`, `duration_min`) |
+
+### 4.10 Operational (public)
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/healthz` | Liveness: the process is up |
+| GET | `/readyz` | Readiness: DB reachable and migrations at head (since M0); catalogue matrix loaded (once the recommender ships) |
+| GET | `/version` | API version, git SHA and API major version (since M0); algorithm and production model versions are added when they exist (no secrets) |
+
+---
+
+## 5. Key request and response examples
+
+### 5.1 Search
+
+`GET /api/v1/search?q=ambeint%20piano&types=track&limit=2`
+
+```json
+{
+  "items": [
+    {
+      "type": "track",
+      "track": {
+        "id": "0193a0c4-5b7e-7c1d-8e1f-2a3b4c5d6e7f",
+        "title": "Slow Harbour",
+        "artists": [{ "id": "0193a0c4-…", "name": "Lumen Fields" }],
+        "duration_ms": 214000,
+        "playable": true,
+        "mood_glyph": { "valence": 0.31, "arousal": -0.52, "source": "predicted" },
+        "license": { "code": "CC-BY-SA-4.0", "url": "https://creativecommons.org/licenses/by-sa/4.0/" }
+      },
+      "match": { "score": 0.83, "matched_fields": ["tags", "title"] }
+    }
+  ],
+  "next_cursor": "eyJzIjowLjc5LCJpZCI6Ij…"
+}
+```
+
+### 5.2 Track intelligence
+
+`GET /api/v1/tracks/{id}/intelligence`
+
+```json
+{
+  "track_id": "0193a0c4-5b7e-7c1d-8e1f-2a3b4c5d6e7f",
+  "features": {
+    "tempo_bpm":    { "value": 92.3, "confidence": 0.81, "source": "measured",  "percentile": 34 },
+    "key":          { "value": "A minor", "confidence": 0.64, "source": "measured" },
+    "loudness_lufs":{ "value": -11.2, "source": "measured", "percentile": 41 },
+    "energy":       { "value": 0.38, "source": "heuristic", "percentile": 29 },
+    "danceability": { "value": 0.44, "source": "heuristic", "percentile": 47 },
+    "brightness":   { "value": 0.35, "source": "heuristic", "percentile": 38 }
+  },
+  "emotion": {
+    "valence": { "value": -0.18, "std": 0.27 },
+    "arousal": { "value": -0.41, "std": 0.19 },
+    "quadrant": "low_arousal_negative_valence",
+    "label": "predicted perceived emotion (experimental)",
+    "confidence_label": "low",
+    "model": { "name": "emotion_va", "version": "1.0.0", "model_card_url": "/docs/model-cards/emotion_va-1.0.0" }
+  },
+  "provenance": {
+    "feature_set_version": "v1", "extractor": "librosa", "extractor_version": "0.11.x",
+    "analysed_seconds": 180.0, "computed_at": "2026-12-28T10:00:00Z"
+  },
+  "explainers": {
+    "tempo_bpm": "Beats per minute: how fast the pulse feels. Estimators sometimes pick half or double the felt tempo.",
+    "energy": "Our heuristic combining loudness, onset density and spectral flux. Not equivalent to any other service's 'energy'."
+  }
+}
+```
+
+### 5.3 Playback source
+
+`GET /api/v1/tracks/{id}/playback`
+
+```json
+{
+  "kind": "stream",
+  "url": "https://…provider-stream-url…",
+  "expires_at": "2026-12-20T19:04:00Z",
+  "mime": "audio/mpeg",
+  "provider": "jamendo",
+  "attribution": {
+    "text": "\"Slow Harbour\" by Lumen Fields, licensed CC BY-SA 4.0, via Jamendo",
+    "source_page_url": "https://www.jamendo.com/track/…",
+    "license": { "code": "CC-BY-SA-4.0", "url": "https://creativecommons.org/licenses/by-sa/4.0/" }
+  }
+}
+```
+
+The alternative shapes are `{"kind": "unavailable", "reason": "source_removed" | "provider_down"}` and, in V2, `{"kind": "embed", …}`.
+
+### 5.4 Play logging
+
+```json
+// POST /api/v1/plays
+{ "track_id": "0193a0c4-…", "recommendation_item_id": 88123, "source_provider": "jamendo" }
+// 201
+{ "id": 551203, "session_id": "0193f2aa-…", "started_at": "2026-12-20T18:10:02Z" }
+
+// PATCH /api/v1/plays/551203
+{ "ms_played": 12000, "end_reason": "skipped" }
+// 200
+{ "id": 551203, "end_reason": "skipped", "skipped_early": true, "completed": false }
+```
+
+### 5.5 Mood check-in
+
+```json
+// POST /api/v1/mood-checkins
+{
+  "valence": -0.2, "arousal": 0.5,
+  "energy": 3, "stress": 4, "focus": 2,
+  "labels": ["tense", "restless"],
+  "note": "Deadline tomorrow",
+  "desired": { "goal": "focus", "valence": 0.2, "arousal": -0.1 },
+  "activity": "studying"
+}
+// 201
+{ "id": "0193f2b0-…", "created_at": "2026-12-20T18:09:40Z", "kind": "standalone" }
+```
+
+Without `mood_tracking` consent this returns **403** `consent-required` (`purpose: "mood_tracking"`). The client should then send the mood **inline** in `POST /recommendations` (ephemeral mode, below).
+
+### 5.6 Recommendations
+
+```json
+// POST /api/v1/recommendations
+{
+  "goal": "focus",
+  "mood": {                                   // exactly one of: checkin_id | inline | omitted
+    "checkin_id": "0193f2b0-…"
+    // or "inline": { "valence": -0.2, "arousal": 0.5, "desired_valence": 0.2, "desired_arousal": -0.1 }
+  },
+  "seed_track_ids": [],
+  "discovery_level": 40,                      // optional override of preference
+  "limit": 20
+}
+```
+
+```json
+// 200
+{
+  "request_id": "0193f2b1-…",
+  "algorithm_version": "hybrid-1.0.0",
+  "context": { "goal": "focus", "target": { "valence": 0.2, "arousal": -0.1 }, "mood_source": "stored_checkin" },
+  "items": [
+    {
+      "item_id": 88123,
+      "rank": 1,
+      "track": { "id": "0193a0c4-…", "title": "Slow Harbour", "artists": [{"name": "Lumen Fields"}],
+                 "duration_ms": 214000, "playable": true,
+                 "mood_glyph": { "valence": 0.12, "arousal": -0.15, "source": "predicted" } },
+      "score": 0.819,
+      "why": [
+        { "code": "mood_fit_high", "text": "Close to the calm, slightly positive state you asked for" },
+        { "code": "goal_focus_instrumental", "text": "Steady tempo (88 BPM) and few vocals suit focus" },
+        { "code": "similar_to_liked", "text": "Sounds like \"Night Tram\", which you liked" }
+      ],
+      "is_exploration": false
+    }
+  ],
+  "notices": []
+}
+```
+
+- With `mood.inline` (ephemeral mode), the inline values are used for this request only. They are **not** stored in `reco.recommendation_requests` (`mood_source: "ephemeral"`, targets NULL), and they are never logged.
+- `notices` can include `{"code": "cold_start", "text": "Recommendations will get more personal as you like or skip tracks."}` or `{"code": "limited_catalogue", …}`.
+
+### 5.7 Explanation detail
+
+`GET /api/v1/recommendation-items/88123/explanation`
+
+```json
+{
+  "item_id": 88123,
+  "algorithm_version": "hybrid-1.0.0",
+  "score": 0.819,
+  "components": [
+    { "name": "mood_fit",   "score": 0.91, "base_weight": 0.35, "weight": 0.422, "contribution": 0.384,
+      "detail": { "target": [0.2, -0.1], "track": [0.12, -0.15], "track_std": [0.10, 0.08],
+                  "distance": 0.094, "uncertainty_factor": 0.94 } },
+    { "name": "taste",      "score": 0.71, "base_weight": 0.25, "weight": 0.301, "contribution": 0.214,
+      "detail": { "cold_start_alpha": 0.75,
+                  "top_positive_neighbours": [{ "track_id": "0193…", "title": "Night Tram", "similarity": 0.88 }] } },
+    { "name": "context",    "score": 0.80, "base_weight": 0.15, "weight": 0.181, "contribution": 0.145,
+      "detail": { "rules": { "tempo_in_focus_band": 0.9, "instrumental_tag": 1.0, "low_dynamics": 0.6, "energy_band": 0.7 } } },
+    { "name": "novelty",    "score": 0.80, "base_weight": 0.10, "weight": 0.096, "contribution": 0.077,
+      "detail": { "artist_new_to_user": true, "discovery_level": 40 } },
+    { "name": "similarity", "score": null, "base_weight": 0.15, "weight": 0.0, "contribution": 0.0,
+      "detail": { "reason": "no seed tracks; weight redistributed to other components" } },
+    { "name": "penalty",    "score": 0.00, "base_weight": 0.30, "weight": -0.30, "contribution": 0.0, "detail": {} }
+  ],
+  "note": "Scores are combined with tunable weights. These weights are hypotheses we test, not established facts."
+}
+```
+
+`weight` is the **effective** weight after discovery scaling, removal of unavailable components and renormalisation. `contribution = weight × score`, and the contributions sum to `score`. This is the worked example in [RECOMMENDATION_ENGINE.md](RECOMMENDATION_ENGINE.md) §5.7. The values come straight from `reco.recommendation_items.components` and `contributions`. Nothing is recomputed or invented ([RECOMMENDATION_ENGINE.md](RECOMMENDATION_ENGINE.md) §8).
+
+### 5.8 Feedback
+
+```json
+// POST /api/v1/feedback
+{ "track_id": "0193a0c4-…", "type": "not_for_me", "reason": "too_energetic",
+  "recommendation_item_id": 88124, "play_id": 551204 }
+// 201
+{ "id": 99001, "applied": { "rating_state": "dislike", "session_penalty": true, "taste_profile_updated": true } }
+```
+
+### 5.9 Insights summary
+
+`GET /api/v1/insights/summary?period=30d`
+
+```json
+{
+  "period": { "from": "2026-11-20", "to": "2026-12-20", "timezone": "Europe/London" },
+  "sufficiency": { "checkins": 18, "days_with_checkins": 14, "minimum_for_trends": 5, "trends_available": true,
+                   "minimum_for_patterns": 14, "patterns_available": false },
+  "cards": [
+    { "code": "avg_mood", "title": "Your check-ins this month",
+      "text": "Your average valence was slightly positive (0.18) and arousal moderate (0.05).",
+      "values": { "valence_mean": 0.18, "arousal_mean": 0.05, "n": 18 } },
+    { "code": "listening_minutes", "title": "Listening", "text": "You listened for 23.4 hours across 41 sessions.",
+      "values": { "minutes": 1404, "sessions": 41 } }
+  ],
+  "caveat": "These are patterns in your own data, not proof that one thing causes another.",
+  "support_link": { "text": "Need support?", "url": "/support" }
+}
+```
+
+With too little data: `"trends_available": false`, and a card with `"code": "need_more_data"`, `"text": "Check in on a few more days to see trends (5 needed)."`
+
+### 5.10 Consents
+
+```json
+// PUT /api/v1/me/consents/mood_tracking
+{ "granted": false }
+// 200
+{ "purpose": "mood_tracking", "granted": false, "policy_version": "privacy-2026-12",
+  "effects": { "collection_stopped": true,
+               "scheduled_deletion": { "request_id": "0193…", "scheduled_for": "2027-01-19T00:00:00Z",
+                                       "cancel_by": "re-grant consent before this date" } } }
+```
+
+### 5.11 Export and deletion
+
+```json
+// POST /api/v1/me/export         → 202
+{ "request_id": "0193f3…", "status": "processing" }
+// GET /api/v1/me/export/0193f3…  → 200
+{ "request_id": "0193f3…", "status": "completed",
+  "download_url": "https://…signed…", "expires_at": "2026-12-27T18:30:00Z",
+  "schema_url": "/api/v1/schemas/export-v1.json" }
+
+// DELETE /api/v1/me   body: { "password": "…" }   → 202
+{ "status": "pending_deletion", "grace_period_ends": "2026-12-27T18:31:00Z",
+  "purge_by": "2027-01-19T18:31:00Z",
+  "note": "You can cancel by signing in before the grace period ends." }
+```
+
+---
+
+## 6. Rate limits
+
+These are in-process for the MVP's single instance and become Redis-backed when scaled. Limits are returned in `RateLimit-*` headers (IETF draft) and `Retry-After` on 429.
+
+| Scope | Limit |
+|---|---|
+| `POST /auth/login` | 5/min per IP+email, 30/hour per IP |
+| `POST /auth/register` | 5/hour per IP |
+| `POST /auth/refresh` | 30/min per session |
+| `POST /auth/password/forgot` (P1) | 3/hour per email, 10/hour per IP |
+| `POST /recommendations` | 30/min per user |
+| `GET /search` | 60/min per user |
+| `POST /feedback`, `POST /plays`, `PATCH /plays/*` | 240/min per user |
+| `POST /me/export` | 3/day per user |
+| Companion messages (V2) | Configurable daily cap per user (default 50) + token budget |
+| Default (others) | 300/min per user |
+
+---
+
+## 7. Payload limits and validation highlights
+
+- Request body: 64 KB maximum by default, and 4 KB for check-ins.
+- `note` is at most 500 characters. Playlist `name` is 1–100 characters and `description` at most 500.
+- `limit` maximum: 100 for lists, 50 for recommendations.
+- Valence and arousal must be in [−1, 1]. Likert scales must be in [1, 5]. Goals and labels must be enum members.
+- `seed_track_ids` may hold at most 5 entries, and each must be a playable track.
+- Unknown fields are **rejected** (`extra="forbid"`) on all request models.
+
+---
+
+## 8. Client generation and contract testing
+
+- The front end generates TypeScript types from OpenAPI (`openapi-typescript`) and uses a thin typed fetch wrapper plus TanStack Query hooks.
+- CI runs:
+  1. schema snapshot diff, which fails on unreviewed breaking changes,
+  2. schemathesis-style property tests on the OpenAPI document against a seeded test database,
+  3. contract tests asserting licence and attribution fields on every playable track response, and the problem-details shape on errors.

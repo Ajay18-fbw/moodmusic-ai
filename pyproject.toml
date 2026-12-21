@@ -1,0 +1,74 @@
+# MoodMusic AI: uv workspace root (virtual: it has no package of its own).
+# Members: the API service, the shared pure-domain package, and the offline ML package.
+# One lockfile (uv.lock) pins every Python dependency for reproducibility.
+
+[tool.uv.workspace]
+members = ["apps/api", "packages/moodmusic_core", "ml"]
+
+[dependency-groups]
+dev = [
+  "pytest>=8.3",
+  "httpx>=0.28",
+  "hypothesis>=6.120",
+  "ruff>=0.8",
+  "mypy>=1.13",
+  "types-pyyaml>=6.0",
+]
+
+# ---------------------------------------------------------------- ruff
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+extend-exclude = ["apps/web"]
+
+[tool.ruff.lint]
+select = [
+  "E", "W", "F",   # pycodestyle, pyflakes
+  "I",             # import order
+  "B",             # bugbear
+  "UP",            # pyupgrade
+  "S",             # bandit (security)
+  "SIM",           # simplifications
+  "RUF",           # ruff-specific
+  "ASYNC",         # async pitfalls
+  "PT",            # pytest style
+  "N",             # naming
+]
+ignore = ["E501"]  # the formatter owns line length
+
+[tool.ruff.lint.isort]
+known-first-party = ["moodmusic_api", "moodmusic_core", "moodmusic_ml"]
+
+[tool.ruff.lint.per-file-ignores]
+"**/tests/**" = ["S101", "S105", "S106", "S311"]  # asserts, dummy secrets, non-crypto random in tests
+"apps/api/migrations/**" = ["S608"]
+
+# ---------------------------------------------------------------- mypy
+[tool.mypy]
+python_version = "3.12"
+files = ["apps/api/src", "packages/moodmusic_core/src", "ml/src"]
+strict = true
+plugins = ["pydantic.mypy"]
+warn_unreachable = true
+
+[[tool.mypy.overrides]]
+module = ["librosa", "librosa.*", "soundfile", "pyloudnorm", "sklearn", "sklearn.*", "scipy", "scipy.*", "pandas", "pandas.*"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+# Numerical code works with loosely typed NumPy/pandas objects; keep strictness elsewhere.
+module = ["moodmusic_ml.*"]
+disallow_any_generics = false
+warn_return_any = false
+
+# ---------------------------------------------------------------- pytest
+[tool.pytest.ini_options]
+testpaths = ["apps/api/tests", "packages/moodmusic_core/tests", "ml/tests"]
+addopts = ["-ra", "--import-mode=importlib", "--strict-markers"]
+markers = [
+  "db: needs a PostgreSQL database (set MM_TEST_DATABASE_URL); skipped otherwise",
+]
+filterwarnings = [
+  "error::DeprecationWarning:moodmusic_api.*",
+  "error::DeprecationWarning:moodmusic_core.*",
+]

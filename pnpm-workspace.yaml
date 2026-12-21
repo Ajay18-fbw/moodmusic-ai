@@ -1,0 +1,7 @@
+packages:
+  - "apps/web"
+
+# pnpm 10 blocks dependency install scripts unless they are allowed here.
+onlyBuiltDependencies:
+  - esbuild
+  - "@tailwindcss/oxide"

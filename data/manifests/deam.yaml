@@ -1,0 +1,19 @@
+name: deam
+version: "2026-12-raw"
+source_url: https://cvml.unige.ch/databases/DEAM/
+license: "Dataset CC BY-NC (per the DEAM manual; re-check the official PDF in M0); audio per-track Creative Commons"
+commercial_use: false
+citation: "Aljanaki, Yang & Soleymani (2017). Developing a benchmark for emotional analysis of music. PLOS ONE 12(3): e0173392"
+downloaded_at: null
+files:
+  # Checksums are filled by `mm-ml manifest hash data/manifests/deam.yaml --write` after download.
+  - path: raw/deam/DEAM_Annotations.zip
+    sha256: null
+  - path: raw/deam/metadata.zip
+    sha256: null
+  - path: raw/deam/DEAM_audio.zip
+    sha256: null
+notes: >-
+  Not downloaded yet. Static per-song annotations are on a 1-9 scale and are rescaled to [-1, 1]
+  with y' = (y - 5) / 4 in preprocessing. Models trained on DEAM are for non-commercial use only.
+  File names follow the dataset page at download time; correct them here if they differ.

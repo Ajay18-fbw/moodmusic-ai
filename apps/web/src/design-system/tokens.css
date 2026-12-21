@@ -1,0 +1,65 @@
+@import "tailwindcss";
+
+/*
+ * "Nocturne" design tokens (PRD.md section 12.1).
+ * Hex values must match src/design-system/tokens.ts: a test enforces it, and the
+ * contrast test checks every text/background pair the UI uses (WCAG 2.2 AA).
+ */
+@theme {
+  --color-ink: #0e0b14;
+  --color-surface: #17131f;
+  --color-raised: #211b2c;
+  --color-line: #342b40;
+  --color-fg: #f3eef8;
+  --color-fg-muted: #b7aec4;
+  --color-ember: #ff8a5b;
+  --color-tide: #5bd1c9;
+
+  /* Mood Field regions (decorative: labels and position always carry the meaning) */
+  --color-mood-amber: #f5b14c;
+  --color-mood-rose: #e2557f;
+  --color-mood-indigo: #4b47b8;
+  --color-mood-teal: #3fb8af;
+
+  --font-display: "Fraunces Variable", ui-serif, Georgia, serif;
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, "SFMono-Regular", monospace;
+
+  --animate-drift: drift 26s ease-in-out infinite alternate;
+
+  @keyframes drift {
+    0% {
+      transform: translate3d(-4%, -3%, 0) scale(1);
+    }
+    100% {
+      transform: translate3d(4%, 3%, 0) scale(1.08);
+    }
+  }
+}
+
+@layer base {
+  html {
+    color-scheme: dark;
+  }
+
+  body {
+    @apply bg-ink font-sans text-fg antialiased;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-ember);
+    outline-offset: 2px;
+    border-radius: 6px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}

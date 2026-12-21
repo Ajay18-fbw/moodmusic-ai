@@ -1,0 +1,30 @@
+import { type RouteObject, useRoutes } from "react-router";
+
+import { HomePage } from "../routes/HomePage";
+import { NotFoundPage } from "../routes/NotFoundPage";
+import { PlannedPage } from "../routes/PlannedPage";
+import { SettingsPage } from "../routes/SettingsPage";
+import { AppShell } from "./AppShell";
+
+const planned = ["/discover", "/check-in", "/for-you", "/library", "/insights", "/history"] as const;
+
+export const routes: RouteObject[] = [
+  {
+    path: "/",
+    element: <AppShell />,
+    children: [
+      { index: true, element: <HomePage /> },
+      ...planned.map((path) => ({ path: path.slice(1), element: <PlannedPage path={path} /> })),
+      { path: "settings", element: <SettingsPage /> },
+      { path: "*", element: <NotFoundPage /> },
+    ],
+  },
+];
+
+/**
+ * Declarative routing: data loading goes through TanStack Query, not router loaders,
+ * so the app uses <BrowserRouter> and tests use <MemoryRouter> around the same routes.
+ */
+export function AppRoutes() {
+  return useRoutes(routes);
+}

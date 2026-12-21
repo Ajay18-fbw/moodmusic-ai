@@ -1,0 +1,42 @@
+# ---------- Python
+__pycache__/
+*.py[cod]
+.venv/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.hypothesis/
+.coverage
+htmlcov/
+*.egg-info/
+build/
+dist/
+
+# ---------- Node / web
+node_modules/
+apps/web/dist/
+*.tsbuildinfo
+coverage/
+
+# ---------- Secrets and local config (only the example is tracked)
+.env
+.env.*
+!.env.example
+
+# ---------- Data: only manifests and the README are tracked
+data/*
+!data/manifests/
+!data/splits/
+!data/README.md
+
+# ---------- ML outputs
+mlruns/
+mlartifacts/
+
+# ---------- OS / editors
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/*
+!.vscode/extensions.json
