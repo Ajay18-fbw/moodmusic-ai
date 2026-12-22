@@ -16,6 +16,7 @@ from pathlib import Path
 import pandas as pd
 
 from moodmusic_core.mood import from_nine_point_scale
+from moodmusic_ml.mer.artists import group_artists
 
 ANNOTATION_GLOB = "static_annotations_averaged_songs_*.csv"
 METADATA_GLOB = "metadata_*.csv"
@@ -37,7 +38,7 @@ def find_files(root: Path, pattern: str) -> list[Path]:
     return files
 
 
-def _read_csv(path: Path) -> pd.DataFrame:
+def read_deam_csv(path: Path) -> pd.DataFrame:
     """Comma-separated, read against the header's column count.
 
     DEAM's metadata_2014.csv ends each row with an unquoted, variable-length list of last.fm
@@ -80,7 +81,7 @@ def load_static_annotations(paths: Iterable[Path]) -> pd.DataFrame:
     """Per-song means (and std when present), rescaled from 1-9 to [-1, 1]."""
     frames = []
     for path in paths:
-        frame = _read_csv(path)
+        frame = read_deam_csv(path)
         missing = {"song_id", "valence_mean", "arousal_mean"} - set(frame.columns)
         if missing:
             raise ValueError(f"{path.name}: missing columns {sorted(missing)}")
@@ -117,7 +118,7 @@ def load_metadata(paths: Iterable[Path]) -> pd.DataFrame:
     """song_id, artist (may be missing), subset (the year in the file name, else the file stem)."""
     frames = []
     for path in paths:
-        frame = _read_csv(path)
+        frame = read_deam_csv(path)
         id_column = _first_present(frame, _ID_COLUMNS)
         if id_column is None:
             raise ValueError(f"{path.name}: no song id column (looked for {_ID_COLUMNS})")
@@ -143,13 +144,8 @@ def load_metadata(paths: Iterable[Path]) -> pd.DataFrame:
     return metadata.drop_duplicates(subset="song_id", keep="first").reset_index(drop=True)
 
 
-def artist_key(artist: str) -> str:
-    """Grouping key: case- and whitespace-insensitive."""
-    return re.sub(r"\s+", " ", artist).strip().casefold()
-
-
 def attach_groups(annotations: pd.DataFrame, metadata: pd.DataFrame) -> pd.DataFrame:
-    """Add ``group`` (artist key) and ``subset``. Songs without an artist get a singleton group.
+    """Add ``group`` (see ``group_artists``) and ``subset``. Songs without an artist stand alone.
 
     Singleton fallback groups can leak (the same unknown artist may appear twice), so their count
     is reported by the spike, and section 5.3 step 4 asks for a better grouping if it is large.
@@ -157,8 +153,9 @@ def attach_groups(annotations: pd.DataFrame, metadata: pd.DataFrame) -> pd.DataF
     merged = annotations.merge(
         metadata[["song_id", "artist", "subset"]], on="song_id", how="left", validate="one_to_one"
     )
+    groups = group_artists(merged["artist"].dropna())
     merged["group"] = [
-        artist_key(artist) if isinstance(artist, str) else f"unknown-artist:{song_id}"
+        groups[artist] if isinstance(artist, str) else f"unknown-artist:{song_id}"
         for song_id, artist in zip(merged["song_id"], merged["artist"], strict=True)
     ]
     merged["group_is_fallback"] = merged["artist"].isna()

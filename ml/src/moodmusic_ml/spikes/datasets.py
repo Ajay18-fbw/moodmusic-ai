@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from moodmusic_ml.mer.artists import artist_key
 from moodmusic_ml.mer.deam import (
     ANNOTATION_GLOB,
     METADATA_GLOB,
@@ -56,6 +57,7 @@ def deam_report(deam_dir: Path) -> dict[str, Any]:
             str(subset): round(float((~group["group_is_fallback"]).mean()), 4)
             for subset, group in data.groupby(data["subset"].fillna("no-metadata"))
         },
+        "artist_credits": int(data["artist"].dropna().map(artist_key).nunique()),
         "unique_artists": len(songs_per_artist),
         "songs_per_artist": {
             "max": max(songs_per_artist.values(), default=0),

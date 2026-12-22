@@ -76,7 +76,7 @@ flowchart LR
 | 0.11 | **Terms re-verification** ([DATA_SOURCES.md](DATA_SOURCES.md) §9), including whether temporary analysis downloads are permitted | Updated DATA_SOURCES.md |
 | 0.12 | **R1 kick-off:** DEAM exploratory analysis notebook + mean baseline + grouped split IDs frozen | `EXP-B1` started |
 
-**M0 progress (2026-12-21)**
+**M0 progress (2026-12-22)**
 
 | # | Status | Notes |
 |---|---|---|
@@ -85,12 +85,12 @@ flowchart LR
 | 0.3 | Done | `/version` returns version, git SHA and API version; model and algorithm versions come when they exist. |
 | 0.4 | Done, with changes | Extensions, schemas, licences and `hybrid-1.0.0`. Genre/tag seeds move to M1 (from spike C's measured tag list) and `feature_sets.v1` to M3. Checked locally against PostgreSQL 16 + pgvector (round trip, seeds, trigger, `/readyz`); the full migration test runs in CI with PostgreSQL 17. |
 | 0.5 | Done | Contrast, landmark and axe tests; 94 KB gzipped JS (budget 250 KB). |
-| 0.6 | Written, not yet run | Needs a hosted repository (product-owner choice). |
+| 0.6 | Done | Runs on GitHub Actions; green on `main` since 7b556fd. |
 | 0.7 | Done | [docs/adr](docs/adr/README.md) |
-| 0.8–0.9 | Tooling ready, tested on synthetic data | 0.8 is blocked on the Jamendo client ID; 0.9 needs a folder of permitted audio. See [SPIKE-M0.md](docs/experiments/SPIKE-M0.md). |
-| 0.10 | Done (2026-12-21), except the Jamendo ID overlap | DEAM: 1,802 songs, 100% artist coverage, noisy labels, Q2/Q4 under-represented. MTG-Jamendo: 55,609 tracks, 95/41/59 tags. The overlap needs spike A. |
-| 0.11 | Partly done | DEAM and MTG-Jamendo licences verified from primary sources; Jamendo API terms still to check. |
-| 0.12 | Tooling ready | `mm-ml r1 split` and `mm-ml r1 baseline-mean`; the notebook follows once DEAM is downloaded. |
+| 0.8–0.9 | Tooling ready, tested on synthetic data | 0.8 is blocked on the Jamendo client ID; 0.9 needs permitted audio (DEAM audio would do). See [SPIKE-M0.md](docs/experiments/SPIKE-M0.md). |
+| 0.10 | Done (2026-12-21), except the Jamendo ID overlap | DEAM: 1,802 songs, 100% artist coverage, Q2/Q4 under-represented. MTG-Jamendo: 55,609 tracks, 95/41/59 tags. The overlap needs spike A. |
+| 0.11 | Done, one open question | All three sources checked. Jamendo's terms don't mention audio analysis, so the product owner needs to ask them ([SPIKE-M0.md](docs/experiments/SPIKE-M0.md) section D). |
+| 0.12 | Done | Split frozen, mean baseline and exploration in [EXP-B1.md](docs/experiments/EXP-B1.md). The exploration is a tested command (`mm-ml r1 explore`) instead of a notebook, so it can be rerun. |
 
 **Exit criteria**
 
@@ -107,7 +107,7 @@ flowchart LR
 **Goal:** search → play, legally and reliably.
 
 - `catalog` schema. `CatalogProvider` and `PlaybackProvider` adapters for Jamendo, plus a `local_file` adapter and a demo catalogue manifest.
-- Ingestion pipeline: idempotent upserts, licence normalisation and rejection, run reports, MTG-Jamendo tag enrichment by Jamendo ID.
+- Ingestion pipeline: idempotent upserts, licence normalisation and rejection, the provider's download-permission flag, removal of all content from one provider, run reports, MTG-Jamendo tag enrichment by Jamendo ID.
 - Search (FTS + trigram) and browse endpoints. Track, artist and album endpoints. `GET /tracks/{id}/playback`.
 - Web: Discover (search and browse), track/artist/album pages, **persistent player + queue + attribution**, keyboard shortcuts, failure auto-advance.
 - Scheduler container plus the daily source-availability job.

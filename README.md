@@ -2,7 +2,7 @@
 
 **Mood-aware discovery of independent music: transparent recommendations, honest music intelligence, private wellbeing insights.**
 
-> **Status: milestone M0 in progress (2026-12-21).** The skeleton exists: API health endpoints, baseline migration, web shell, CI, ADRs and the data-spike tooling. There are **no product features yet**. The data spikes wait on a Jamendo client ID and dataset downloads ([docs/experiments/SPIKE-M0.md](docs/experiments/SPIKE-M0.md)).
+> **Status: milestone M0 nearly complete (2026-12-22).** The skeleton exists: API health endpoints, baseline migration, web shell, CI, ADRs and the data tooling. There are **no product features yet**, and **no emotion model has been trained**; only a reference baseline exists ([EXP-B1](docs/experiments/EXP-B1.md)). The catalogue and audio-analysis spikes wait on a Jamendo client ID and permitted audio ([SPIKE-M0](docs/experiments/SPIKE-M0.md)).
 
 ---
 

@@ -52,7 +52,7 @@ plugins = ["pydantic.mypy"]
 warn_unreachable = true
 
 [[tool.mypy.overrides]]
-module = ["librosa", "librosa.*", "soundfile", "pyloudnorm", "sklearn", "sklearn.*", "scipy", "scipy.*", "pandas", "pandas.*"]
+module = ["librosa", "librosa.*", "soundfile", "pyloudnorm", "sklearn", "sklearn.*", "scipy", "scipy.*", "pandas", "pandas.*", "matplotlib", "matplotlib.*"]
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]

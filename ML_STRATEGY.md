@@ -223,7 +223,7 @@ Preprocessing steps:
 1. **Rescale:** y′ = (y − 5) / 4, which maps 1–9 to [−1, 1].
 2. **Inspect** the label distributions, the joint V/A scatter, and the per-song annotator std. The std is our label-noise estimate.
 3. **Subset check:** the annotation protocol differs between DEAM's earlier (2013–2014) and later (2015) subsets. Report results per subset, and test whether pooling hurts.
-4. **Groups for splitting:** artist. Verify artist metadata coverage in M0. If it is incomplete, group by source and album or title similarity, and report how.
+4. **Groups for splitting:** artist. Coverage is 100% (checked in M0). Credits that share a contributor are linked into one group, giving 904 groups ([EXP-B1](docs/experiments/EXP-B1.md) §1).
 5. **Quadrant labels** come from the signs of the rescaled means. Items near the boundary (|v′| < 0.1 or |a′| < 0.1) are flagged *ambiguous* and evaluated separately.
 6. **Leakage guard:** all scaling, feature selection and tuning happen **inside** cross-validation folds, using scikit-learn `Pipeline`.
 
@@ -299,7 +299,8 @@ Computed per dimension (valence, arousal):
 
 - **Classification:** macro-F1, balanced accuracy, Cohen's κ and the confusion matrix, reported with and without the ambiguous items.
 - **Significance:** use a paired bootstrap over test items (10,000 resamples) for differences between models, reporting the 95% CI. For CV comparisons use the corrected resampled t-test (Nadeau & Bengio), because CV folds are not independent.
-- **Noise ceiling:** if per-annotator ratings are available, estimate the split-half reliability of the labels. No model can reliably exceed the agreement between humans.
+- **Noise ceiling:** measured from the per-rater scores on the dev set: at most about 0.89 CCC for valence and 0.92 for arousal ([EXP-B1](docs/experiments/EXP-B1.md) §4).
+- **Calm music and the valence–arousal link:** report Q4 error separately, and valence performance within arousal bands, because the two labels correlate at 0.56 in DEAM.
 
 **Expectation, stated honestly:** the MER literature consistently finds arousal easier to predict from audio than valence, because valence depends more on harmony, lyrics, culture and context. We will publish our own numbers. If valence stays weak, the product shows it with a **low-confidence** label and the recommender down-weights it automatically through uncertainty (RECOMMENDATION_ENGINE §5.1).
 

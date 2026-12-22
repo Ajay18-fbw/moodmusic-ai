@@ -227,6 +227,7 @@ def r1_split(
         seed=seed,
     )
     extra = {
+        "grouping": "linked-contributors",
         "manifest_digest": _digest(manifest),
         "fallback_singleton_groups": int(data["group_is_fallback"].sum()),
     }
@@ -245,28 +246,66 @@ def r1_baseline_mean(
     out: Path = Path("data/experiments/EXP-B1/mean_baseline.json"),
     seed: Seed = _DEFAULT_SEED,
     folds: Annotated[int, typer.Option(min=2)] = 5,
+    repeats: Annotated[int, typer.Option(min=1)] = 3,
     manifest: Path = Path("data/manifests/deam.yaml"),
 ) -> None:
-    """EXP-B1 reference point: the training-mean predictor, grouped K-fold on the dev set."""
+    """EXP-B1 reference point: the training-mean predictor, repeated grouped K-fold on dev."""
     from moodmusic_ml.mer.baselines import evaluate_mean_baseline
     from moodmusic_ml.mer.splits import DEV_IDS_FILE, read_ids
 
     data = _load_deam(deam_dir)
     results = evaluate_mean_baseline(
-        data, read_ids(split_dir / DEV_IDS_FILE), n_splits=folds, seed=seed
+        data, read_ids(split_dir / DEV_IDS_FILE), n_splits=folds, seed=seed, repeats=repeats
     )
     record = {
         "experiment": "EXP-B1",
         "model": "mean-baseline",
         **run_metadata(
             seed=seed,
-            config={"folds": folds, "split_dir": split_dir.as_posix()},
+            config={"folds": folds, "repeats": repeats, "split_dir": split_dir.as_posix()},
             manifest_digest=_digest(manifest),
         ),
         "results": results,
     }
     write_json(record, out)
     _echo_json(record["results"]["aggregate"])
+
+
+@r1_app.command("explore")
+def r1_explore(
+    deam_dir: DeamDir,
+    split_dir: Path = Path("data/splits/deam"),
+    out: Path = Path("data/experiments/EXP-B1/exploration.json"),
+    figure: Path = Path("docs/experiments/figures/deam-labels.png"),
+    seed: Seed = _DEFAULT_SEED,
+    folds: Annotated[int, typer.Option(min=2)] = 5,
+    repeats: Annotated[int, typer.Option(min=1)] = 3,
+    manifest: Path = Path("data/manifests/deam.yaml"),
+) -> None:
+    """DEAM exploratory analysis on the dev set: labels, noise ceiling and artist leakage."""
+    from moodmusic_ml.mer.deam import find_files
+    from moodmusic_ml.mer.explore import explore, plot_labels
+    from moodmusic_ml.mer.reliability import RATINGS_GLOB, load_ratings
+    from moodmusic_ml.mer.splits import DEV_IDS_FILE, read_ids
+
+    data = _load_deam(deam_dir)
+    dev_ids = read_ids(split_dir / DEV_IDS_FILE)
+    results = explore(
+        data,
+        load_ratings(find_files(deam_dir, RATINGS_GLOB)),
+        dev_ids,
+        n_splits=folds,
+        repeats=repeats,
+        seed=seed,
+    )
+    plot_labels(data, dev_ids, figure)
+    metadata = run_metadata(
+        seed=seed,
+        config={"folds": folds, "repeats": repeats, "split_dir": split_dir.as_posix()},
+        manifest_digest=_digest(manifest),
+    )
+    write_json({"experiment": "EXP-B1", "step": "exploration", **metadata, "results": results}, out)
+    _echo_json(results)
 
 
 if __name__ == "__main__":

@@ -47,16 +47,28 @@ def _summarise(values: list[float]) -> dict[str, float | None]:
 
 
 def evaluate_mean_baseline(
-    data: pd.DataFrame, dev_ids: Sequence[int], *, n_splits: int, seed: int
+    data: pd.DataFrame, dev_ids: Sequence[int], *, n_splits: int, seed: int, repeats: int = 1
 ) -> dict[str, Any]:
-    """Grouped K-fold evaluation on the development set only. The test set is never touched."""
+    """Repeated grouped K-fold on the development set only. The test set is never touched."""
     dev = data.set_index("song_id").loc[list(dev_ids)].reset_index()
-    folds = dev_folds(dev["song_id"].tolist(), dev["group"].tolist(), n_splits=n_splits, seed=seed)
+    folds = [
+        (repeat, index, train_ids, validation_ids)
+        for repeat in range(repeats)
+        for index, (train_ids, validation_ids) in enumerate(
+            dev_folds(
+                dev["song_id"].tolist(),
+                dev["group"].tolist(),
+                n_splits=n_splits,
+                seed=seed + repeat,
+            )
+        )
+    ]
     by_id = dev.set_index("song_id")
 
     per_fold: list[dict[str, Any]] = []
-    for index, (train_ids, validation_ids) in enumerate(folds):
+    for repeat, index, train_ids, validation_ids in folds:
         fold: dict[str, Any] = {
+            "repeat": repeat,
             "fold": index,
             "train_size": len(train_ids),
             "validation_size": len(validation_ids),
@@ -74,4 +86,4 @@ def evaluate_mean_baseline(
         }
         for dimension in DIMENSIONS
     }
-    return {"n_splits": n_splits, "per_fold": per_fold, "aggregate": aggregate}
+    return {"n_splits": n_splits, "repeats": repeats, "per_fold": per_fold, "aggregate": aggregate}

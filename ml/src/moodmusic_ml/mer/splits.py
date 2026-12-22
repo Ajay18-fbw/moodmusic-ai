@@ -94,11 +94,13 @@ def write_split(split: HoldoutSplit, out_dir: Path, *, extra: dict[str, Any], fo
             f"{test_path} exists. The test split is frozen; pass --force only for a new dataset version."
         )
     out_dir.mkdir(parents=True, exist_ok=True)
-    test_path.write_text("".join(f"{i}\n" for i in split.test_ids), encoding="utf-8")
-    (out_dir / DEV_IDS_FILE).write_text("".join(f"{i}\n" for i in split.dev_ids), encoding="utf-8")
+    test_path.write_text("".join(f"{i}\n" for i in split.test_ids), encoding="utf-8", newline="\n")
+    (out_dir / DEV_IDS_FILE).write_text(
+        "".join(f"{i}\n" for i in split.dev_ids), encoding="utf-8", newline="\n"
+    )
     summary = {"seed": split.seed, "n_splits": split.n_splits, **split.info, **extra}
     (out_dir / SPLIT_INFO_FILE).write_text(
-        json.dumps(summary, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+        json.dumps(summary, indent=2, sort_keys=True) + "\n", encoding="utf-8", newline="\n"
     )
 
 

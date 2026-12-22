@@ -1,0 +1,25 @@
+{
+  "actual_test_fraction": 0.1432,
+  "dev_groups": 775,
+  "dev_size": 1544,
+  "dev_strata": {
+    "Q1": 554,
+    "Q2": 196,
+    "Q3": 588,
+    "Q4": 206
+  },
+  "fallback_singleton_groups": 0,
+  "grouping": "linked-contributors",
+  "manifest_digest": "0d2c5620ad0b7713160aea528d4001e3dc7ae6437823c163db05d7a3bcc379d9",
+  "n_splits": 7,
+  "requested_test_fraction": 0.15,
+  "seed": 20261221,
+  "test_groups": 129,
+  "test_size": 258,
+  "test_strata": {
+    "Q1": 93,
+    "Q2": 33,
+    "Q3": 98,
+    "Q4": 34
+  }
+}

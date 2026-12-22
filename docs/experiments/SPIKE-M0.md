@@ -1,6 +1,6 @@
 # SPIKE-M0: Data feasibility report
 
-- **Status:** In progress. Section C has real results and section D is partly done (2026-12-21). Sections A, B and E are not run yet. Results come only from real runs.
+- **Status:** In progress (2026-12-22). Sections C, D and E are done, apart from the Jamendo ID overlap and Jamendo's answer on audio analysis. Sections A and B are not run yet. Results come only from real runs.
 - **Owner:** product owner + developer
 - **Roadmap items:** [DEVELOPMENT_ROADMAP.md](../../DEVELOPMENT_ROADMAP.md) M0 items 0.8–0.12
 - **Decision needed:** go / no-go / adjust on (1) Jamendo as the primary source, (2) catalogue seed size, (3) analysis throughput.
@@ -71,10 +71,10 @@ py -m uv run mm-ml spike datasets --deam-dir data/interim/deam --mtg-dir data/ra
 | Songs with static annotations | **1,802** (1,744 in `…songs_1_2000.csv` + 58 in `…songs_2000_2058.csv`) |
 | Songs with metadata | 1,802: 744 in `metadata_2013.csv` (ids 2–1000), 1,000 in `metadata_2014.csv` (1001–2000), 58 in `metadata_2015.csv` (2001–2058). The manual names the first file's songs the "2014 development set". |
 | **Artist-field coverage** | **100%** in every file. Artist-grouped splitting (ML_STRATEGY §5.6) works as designed; no fallback grouping is needed. |
-| Artists | 948 distinct names after case/whitespace normalisation; median 1 song per artist, at most 23 (top 5: Jason Shaw 23, Jahzzar 20, Jared C. Balogh 19, Kevin MacLeod 17, The Agrarians 17) |
-| Near-duplicate artists | About 10 groups the normaliser misses: collaborations ("Assif Tsahar" vs "Assif Tsahar & Tatsuya Nakatani"), "&" vs "and" ("The Dove & The Wolf" / "and"), and broken accents ("Circus Marcus-Aux puces n°1/2/6"). **Recommendation:** group by lead artist (merge "X & Y", "X and the Z", "&amp;") before freezing the test split. |
+| Artists | 948 distinct credits, which form **904 artist groups** once collaborations and spelling variants are linked; median 1 song per group, at most 23 (top 5: Jason Shaw 23, Jahzzar 20, Kevin MacLeod 19, Jared C. Balogh 19, The Agrarians 17) |
+| Near-duplicate artists | Collaborations, "&" vs "and", and titles glued onto the artist name ("Kevin MacLeod-Night On The Docks"). **Resolved 2026-12-22:** credits that share a contributor form one group ([EXP-B1](EXP-B1.md) §1). |
 | Label spread after rescaling to [−1, 1] | valence mean −0.024, std 0.294, range [−0.85, 0.85]; arousal mean −0.047, std 0.321, range [−0.85, 0.775] |
-| Annotator disagreement | mean per-song annotator std: valence 0.376, arousal 0.366. This is **larger than the spread between songs**, so the labels are noisy. EXP-B2 (weighting by agreement) is well motivated, and CCC expectations must stay modest. |
+| Annotator disagreement | Mean per-song annotator std: valence 0.376, arousal 0.366, larger than the spread between songs. **Corrected 2026-12-22:** this describes single raters. The labels average about 10 raters and are fairly reliable (0.80 valence, 0.84 arousal), so label noise caps CCC at about 0.89 / 0.92, not at a modest level ([EXP-B1](EXP-B1.md) §4). |
 | Quadrant balance | Q1 (+V+A) 647 (35.9%), Q2 (−V+A) 229 (12.7%), Q3 (−V−A) 686 (38.1%), Q4 (+V−A) 240 (13.3%). Tense and calm music is under-represented, which matters for "relax" and "wind down" goals. |
 | Ambiguous items (\|v′\| or \|a′\| < 0.1) | 611 (33.9%), to be evaluated separately as planned |
 | Loader fixes found by real data | `metadata_2014.csv` rows carry unquoted, variable-length last.fm tag lists, so rows are wider than the header. The loader now reads against the header width; a regression test covers it. |
@@ -95,25 +95,28 @@ py -m uv run mm-ml spike datasets --deam-dir data/interim/deam --mtg-dir data/ra
 
 | Source | Checked on | Finding | Changes to DATA_SOURCES.md |
 |---|---|---|---|
-| Jamendo API terms (incl. temporary download for analysis) | _pending_ | | |
+| Jamendo API terms (last modified 17 September 2013) and v3.0 developer docs | 2026-12-22 | Unchanged: free for non-commercial use, with attribution and a link back per track. Clauses our docs had missed: the app must not replicate Jamendo's overall experience or look; changes to content must show up promptly; one client ID per application, not shared; on termination, all Jamendo content is removed. Docs: contact Jamendo above 500,000 hits (no period given); 200 results per request; since 2021 each track has an `audiodownload_allowed` flag. **The terms do not mention audio analysis.** | §3 and §9 updated |
 | DEAM manual (official PDF, dated 26 April 2018), §3 "Terms of Use" | 2026-12-21 | Confirmed: Creative Commons **BY-NC** "for non-profit work"; provided as is; cite the PLOS ONE paper. The manual's citation is the "under review" version; the published paper is Aljanaki, Yang & Soleymani (2017), PLOS ONE 12(3): e0173392. | Licence now verified from the official PDF, not a mirror |
 | MTG-Jamendo README, "License" | 2026-12-21 | Confirmed: code Apache-2.0; metadata **CC BY-NC-SA 4.0**; audio per-track CC; "solely for non-commercial research and academic use"; other use needs written authorisation from Jamendo S.A. | Tag counts resolved (see C) |
 
+**Open question for Jamendo (product owner to send, to api@jamendo.com):**
+
+> We are building a non-commercial music-discovery app on the Jamendo API. For tracks where `audiodownload_allowed` is true, may we download the audio temporarily, compute descriptors such as tempo and loudness, delete the audio straight away, and store only the descriptors?
+
+**Until they answer:** no Jamendo audio is analysed. Spike B and R1 can use DEAM audio, whose licence covers non-commercial use.
+
 ## E. R1 kick-off, item 0.12
 
-```powershell
-py -m uv run mm-ml r1 split --deam-dir data/interim/deam
-py -m uv run mm-ml r1 baseline-mean --deam-dir data/interim/deam
-```
+**Done 2026-12-22.** Full report: [EXP-B1](EXP-B1.md).
 
-- The test split is written to `data/splits/deam/` and **committed once**. It is then frozen: the command refuses to overwrite it.
-- The split uses `StratifiedGroupKFold` (artist groups, quadrant strata), with k = round(1/0.15) = 7, so the test fraction is about 14.3%, not exactly 15%.
-- The mean baseline's CCC is 0 by construction. Its RMSE/MAE are the numbers every model must beat (EXP-B1).
+| Result (real) | Valence | Arousal |
+|---|---|---|
+| Mean baseline RMSE (grouped 5-fold × 3 on the dev set) | 0.291 | 0.321 |
+| Mean baseline MAE | 0.240 | 0.270 |
+| Noise ceiling for CCC | 0.89 | 0.92 |
+| CCC from recognising the artist only, random folds | 0.41 | 0.46 |
 
-| Result | Valence | Arousal | Source |
-|---|---|---|---|
-| Mean baseline RMSE (5-fold grouped CV on the dev set) | _pending_ | _pending_ | real |
-| Mean baseline MAE | _pending_ | _pending_ | real |
+The test split (258 of 1,802 songs, 129 artist groups) is frozen in `data/splits/deam/`.
 
 ## Decision
 
@@ -122,4 +125,4 @@ py -m uv run mm-ml r1 baseline-mean --deam-dir data/interim/deam
 | Jamendo as the primary catalogue and playback source | _pending_ | |
 | Catalogue seed size | _pending_ | |
 | Analysis throughput acceptable (hours for the seed) | _pending_ | |
-| DEAM grouping strategy | _pending_ | |
+| DEAM grouping strategy | **Go** | Group by linked artist credits: 904 groups, 100% coverage, no artist on both sides |

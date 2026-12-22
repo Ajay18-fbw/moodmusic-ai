@@ -225,7 +225,7 @@ flowchart LR
 Key properties:
 
 - **One feature-extraction implementation.** Training (DEAM) and catalogue inference use the same `moodmusic_ml.features` code and config, so feature definitions cannot drift between them.
-- **Temporary audio.** Audio fetched for analysis sits in a temp directory, is deleted after extraction, and is never served. This respects Jamendo's "not designed to cache" term. Analysis happens only for tracks whose licence and provider terms permit it (checked in `AudioFetcher`).
+- **Temporary audio.** Audio fetched for analysis sits in a temp directory, is deleted after extraction, and is never served. This respects Jamendo's "not designed to cache" term. Analysis happens only for tracks whose licence and provider terms permit it (checked in `AudioFetcher`). For Jamendo that means a track with `audiodownload_allowed = true`, and only once Jamendo has confirmed that analysis is acceptable ([DATA_SOURCES.md](DATA_SOURCES.md) §3).
 - **Idempotent and incremental.** Each stage processes only items whose inputs changed (keyed on `feature_set_version`, `model_version_id` and the audio checksum).
 - **Lineage.** Every prediction row carries `model_version_id`, which maps to an MLflow run, a git SHA and a dataset manifest hash.
 - **Promotion.** Production predictions change only when a model passes its promotion rule ([ML_STRATEGY.md](ML_STRATEGY.md) §9). A pipeline run then re-infers, and the API picks up the new `catalog_matrix_version`.

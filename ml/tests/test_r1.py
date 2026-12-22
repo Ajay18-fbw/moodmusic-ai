@@ -141,7 +141,8 @@ def test_cli_split_then_baseline(deam_dir: Path, tmp_path: Path) -> None:
     assert {"git_sha", "packages", "created_at", "manifest_digest"} <= set(record)
     dev_ids = set(read_ids(split_dir / "dev_ids.txt"))
     test_ids = set(read_ids(split_dir / "test_ids.txt"))
-    assert sum(f["validation_size"] for f in record["results"]["per_fold"]) == len(dev_ids)
+    assert record["results"]["repeats"] == 3
+    assert sum(f["validation_size"] for f in record["results"]["per_fold"]) == 3 * len(dev_ids)
     assert not dev_ids & test_ids
 
 

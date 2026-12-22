@@ -60,15 +60,19 @@ Spotify is **excluded from the MVP**. A possible V2 adapter would let a user lin
   - "The API may be used freely for non-commercial uses." Other uses, including commercial, require a quote from Jamendo's licensing team.
   - **Attribution (§4.1):** credit the artist as creator and Jamendo as provider, and **link each item back to its Jamendo page**.
   - **Caching:** apps "must not be specifically designed to cache the content nor offering an offline access to the content". Caching is allowed only "to the extent reasonably necessary for the operation of the Application".
-  - One account per person or entity. Jamendo reserves the right to impose request limits. Luxembourg law governs.
+  - One account per person or entity, and one client ID per application. The ID is personal and must not be shared. Jamendo reserves the right to impose request limits. Luxembourg law governs.
+  - **No look-alike (§3.3):** the app must not replicate Jamendo's overall experience, or look confusingly similar to it. Our mood-first design differs; keep it that way when building Discover (M1).
+  - **Freshness (§3.3):** changes to content must appear as soon as reasonably possible. The daily availability job (M1) covers this.
+  - **Privacy (§3.1) and branding (§4.2):** a transparent privacy policy is required, and "Jamendo" must not appear in our name or logo or suggest endorsement.
+  - **Termination (§7):** Jamendo may end access at its discretion, and all its content must then be removed. The provider adapter needs a way to remove everything from one provider.
 - **Per-track licences:** every track carries its own Creative Commons licence, returned by the API. Some permit commercial use and some do not.
-- **Rate limits:** no official number found. A third-party site claims 35,000 requests a month for non-commercial apps (**unverified**). Design for low request volume: batch ingestion, cache metadata as the operation reasonably needs, and fetch stream URLs just in time.
+- **Rate limits:** the v3.0 docs ask apps that exceed, or expect to exceed, **500,000 hits** to contact Jamendo; they give no time period. A request returns at most 200 results. (A third-party claim of 35,000 requests a month has no official source.) Design for low request volume: batch ingestion, cache metadata as the operation reasonably needs, and fetch stream URLs just in time.
 - **Implications for our design:**
   - an attribution component on every track view and in the player (FR-CAT-04)
   - `source_page_url` stored and displayed
   - no offline or download features (FR-PLY-08)
   - audio fetched for analysis is temporary and deleted after feature extraction ([SYSTEM_ARCHITECTURE.md](SYSTEM_ARCHITECTURE.md) §5)
-  - **Open item:** confirm in M0 that temporary download for local analysis is acceptable under the API terms and the track's CC licence. CC licences permit reproduction; the API terms are silent on analysis. If unclear, ask Jamendo, or analyse only MTG-Jamendo research audio (whose tracks map to Jamendo IDs) under its research terms.
+  - **Open item (checked 2026-12-22):** the API terms do not mention audio analysis, so this is not settled. Rule until Jamendo answers: **no Jamendo audio is analysed**. If they agree, analyse only tracks whose `audiodownload_allowed` is true (artists can opt out of downloads since 2021). The question to send is in [SPIKE-M0](docs/experiments/SPIKE-M0.md) section D. Fallback: MTG-Jamendo research audio, whose tracks map to Jamendo IDs, under its research terms.
 
 ---
 
@@ -152,7 +156,8 @@ None of the following has been verified yet. This is a research list.
 
 ## 9. Re-verification checklist (M0 and before launch)
 
-- [ ] Jamendo API terms page and developer docs: any change since the 2013 version? Rate limits? Analysis or caching permission?
+- [x] Jamendo API terms page and developer docs (2026-12-22: terms unchanged since 2013; 500,000-hit contact threshold; caching only as operation needs)
+- [ ] Jamendo's written answer on temporary downloads for audio analysis
 - [x] MTG-Jamendo README licence and tag counts (2026-12-21: licence unchanged; counts resolved, see §4.2)
 - [x] DEAM manual licence section (2026-12-21: official PDF read; BY-NC for non-profit work confirmed)
 - [ ] MusicBrainz rate-limiting page and data licence page
