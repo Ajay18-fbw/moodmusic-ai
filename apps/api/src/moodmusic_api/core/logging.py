@@ -165,6 +165,8 @@ def configure_logging(*, level: str = "INFO", json: bool = True) -> None:
     root.setLevel(level)
     # The request middleware writes its own access log with route templates (no raw paths).
     logging.getLogger("uvicorn.access").disabled = True
+    # httpx logs full URLs at INFO, which would put users' search text in the logs.
+    logging.getLogger("httpx").setLevel(logging.WARNING)
     for name in ("uvicorn", "uvicorn.error"):
         logging.getLogger(name).handlers[:] = []
         logging.getLogger(name).propagate = True

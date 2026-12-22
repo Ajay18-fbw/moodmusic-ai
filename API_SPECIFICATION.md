@@ -115,7 +115,7 @@ All errors use RFC 9457 problem details:
 | `conflict` | 409 | State conflict (e.g. a concurrent playlist edit) | n/a |
 | `payload-too-large` | 413 | Body over its limit (default 64 KB) | n/a |
 | `rate-limited` | 429 | Rate limit hit | `Retry-After` header |
-| `provider-unavailable` | 503 | An upstream provider failed and there is no fallback | `provider` |
+| `provider-unavailable` | 503 | An upstream provider failed and there is no fallback | `provider`, `reason`, `Retry-After` header |
 | `service-unavailable` | 503 | The service is not ready (e.g. database unreachable or migrations pending); returned by `/readyz` | `checks` |
 | `internal` | 500 | Unhandled error. The detail is generic, and `request_id` is for support. | n/a |
 
@@ -158,6 +158,17 @@ Internal exception text, stack traces and SQL are **never** included in response
 | GET | `/browse/genres` · `/browse/tags?category=mood` | U | MVP | Taxonomies |
 | GET | `/browse/mood-regions` | U | MVP | Named Mood Field regions with bounds |
 | GET | `/browse/tracks?genre=&tag=&mood_region=&bpm_min=&bpm_max=&key=&mode=&cursor=` | U | MVP | Filtered browse |
+
+#### Song reports (M1a)
+
+Mainstream songs identified through MusicBrainz ([ADR-011](docs/adr/0011-song-reports-musicbrainz-jamendo.md)), separate from the playable catalogue above.
+
+| Method | Path | Auth | Rel | Purpose |
+|---|---|---|---|---|
+| GET | `/songs/search?q=&limit=` | U | MVP | Search any song by title and/or artist |
+| GET | `/songs/{mbid}/report` | U | MVP | Facts with their sources, and the listener mood summary |
+
+> **Until accounts ship (M2)**, both answer `401` unless `MM_DEV_OPEN_CATALOGUE=true`, which is refused in staging and production.
 
 ### 4.3 Playback and plays
 
@@ -495,6 +506,52 @@ With too little data: `"trends_available": false`, and a card with `"code": "nee
 
 ---
 
+### 5.12 Song search and report
+
+`GET /api/v1/songs/search?q=tum%20hi%20ho%20arijit&limit=10` (`q` 1 to 120 characters, `limit` 1 to 25, no paging)
+
+```json
+{
+  "items": [
+    {
+      "mbid": "3f1c…", "title": "Tum Hi Ho", "artist": "Arijit Singh",
+      "artists": [{ "mbid": "ed3f…", "name": "Arijit Singh" }],
+      "version": null, "album": "Aashiqui 2", "first_release_year": 2013,
+      "source": { "name": "musicbrainz", "label": "MusicBrainz",
+                  "url": "https://musicbrainz.org/recording/3f1c…",
+                  "retrieved_at": "2026-12-22T12:00:00Z" }
+    }
+  ],
+  "freshness": "live", "retrieved_at": "2026-12-22T12:00:00Z", "notice": null
+}
+```
+
+`GET /api/v1/songs/{mbid}/report`
+
+```json
+{
+  "mbid": "3f1c…", "artists": [{ "mbid": "ed3f…", "name": "Arijit Singh" }], "version": null,
+  "facts": {
+    "title": { "status": "known", "value": "Tum Hi Ho", "message": null,
+               "source": { "name": "musicbrainz", "label": "MusicBrainz", "url": "…", "retrieved_at": "…" } },
+    "artist": { "…": "same shape" },
+    "album": { "status": "not_enough_data", "value": null, "message": "not enough data yet", "source": null },
+    "first_release_year": { "…": "same shape, integer value" },
+    "duration_ms": { "…": "same shape, integer value" }
+  },
+  "listener_mood": { "status": "not_enough_data", "message": "not enough data yet" },
+  "freshness": "cached", "notice": null
+}
+```
+
+- **No invented values.** A missing fact is `not_enough_data`. No AcousticBrainz estimate is returned.
+- **`album`** is the earliest official album or EP. Compilations and DJ mixes do not count. A song released only as a single has no album.
+- **`mbid`** can differ from the requested one when MusicBrainz merged two recordings.
+- **`freshness`** is `live`, `cached` (searches 7 days, songs 30 days) or `stale`.
+- **When MusicBrainz is down:** stored data is returned as `stale` with a `notice` (`code: "provider_unavailable"`). With nothing stored, the answer is `503 provider-unavailable` with `provider: "musicbrainz"`, `reason` (`busy`, `unavailable` or `not_configured`) and usually `Retry-After`.
+
+---
+
 ## 6. Rate limits
 
 These are in-process for the MVP's single instance and become Redis-backed when scaled. Limits are returned in `RateLimit-*` headers (IETF draft) and `Retry-After` on 429.
@@ -511,6 +568,8 @@ These are in-process for the MVP's single instance and become Redis-backed when 
 | `POST /me/export` | 3/day per user |
 | Companion messages (V2) | Configurable daily cap per user (default 50) + token budget |
 | Default (others) | 300/min per user |
+
+**MusicBrainz:** all requests of the app share one queue with at least 1.1 seconds between them. A request that would wait more than 8 seconds gets `503` with `reason: "busy"`. After 5 failed calls in 60 seconds, calls stop for 30 seconds.
 
 ---
 

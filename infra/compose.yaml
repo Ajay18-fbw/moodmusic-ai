@@ -9,6 +9,8 @@ x-api-env: &api-env
   MM_DATABASE_URL: postgresql+asyncpg://moodmusic:${MM_POSTGRES_PASSWORD:?set MM_POSTGRES_PASSWORD in .env}@postgres:5432/moodmusic
   MM_LOG_JSON: "false"
   MM_LOG_LEVEL: INFO
+  MM_DEV_OPEN_CATALOGUE: "true"
+  MM_MUSICBRAINZ_CONTACT: ${MM_MUSICBRAINZ_CONTACT:-}
 
 services:
   postgres:

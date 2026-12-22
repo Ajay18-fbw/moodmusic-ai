@@ -203,7 +203,7 @@ The retention schedule is in [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md) §10, and 
 | Email provider (P1) | Email address, message content (reset links) | Transactional email | DPA; no marketing use |
 | Error tracking (optional) | Scrubbed error events | Reliability | PII scrubbing enabled; IP collection disabled |
 | LLM provider (V2) | Conversation text; tool results; personal aggregates only with `companion_personal_context` | Companion | Review retention and training terms; minimise; disclose in the privacy notice |
-| MusicBrainz, Last.fm (enrichment) | **No user data** (offline catalogue enrichment only) | Metadata | Descriptive User-Agent with project contact from configuration |
+| MusicBrainz (song search and facts), Last.fm (enrichment) | **Search text only**, sent from our server without a user ID or IP address. Not logged; stored only as a hash. Last.fm: no user data | Metadata | Descriptive User-Agent with project contact from configuration |
 
 ---
 

@@ -1,6 +1,59 @@
 {
   "components": {
     "schemas": {
+      "FactSource": {
+        "properties": {
+          "label": {
+            "const": "MusicBrainz",
+            "title": "Label",
+            "type": "string"
+          },
+          "name": {
+            "const": "musicbrainz",
+            "title": "Name",
+            "type": "string"
+          },
+          "retrieved_at": {
+            "format": "date-time",
+            "title": "Retrieved At",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "label",
+          "url",
+          "retrieved_at"
+        ],
+        "title": "FactSource",
+        "type": "object"
+      },
+      "Freshness": {
+        "enum": [
+          "live",
+          "cached",
+          "stale"
+        ],
+        "title": "Freshness",
+        "type": "string"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "title": "Detail",
+            "type": "array"
+          }
+        },
+        "title": "HTTPValidationError",
+        "type": "object"
+      },
       "HealthResponse": {
         "properties": {
           "status": {
@@ -13,6 +66,97 @@
           "status"
         ],
         "title": "HealthResponse",
+        "type": "object"
+      },
+      "ListenerMood": {
+        "description": "Listener ratings arrive with accounts (M2).",
+        "properties": {
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "status": {
+            "const": "not_enough_data",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "message"
+        ],
+        "title": "ListenerMood",
+        "type": "object"
+      },
+      "Notice": {
+        "properties": {
+          "code": {
+            "const": "provider_unavailable",
+            "title": "Code",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "Notice",
+        "type": "object"
+      },
+      "NumberFact": {
+        "properties": {
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FactSource"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "enum": [
+              "known",
+              "not_enough_data"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "status",
+          "value",
+          "message",
+          "source"
+        ],
+        "title": "NumberFact",
         "type": "object"
       },
       "ReadinessResponse": {
@@ -35,6 +179,311 @@
           "checks"
         ],
         "title": "ReadinessResponse",
+        "type": "object"
+      },
+      "SongArtist": {
+        "properties": {
+          "mbid": {
+            "format": "uuid",
+            "title": "Mbid",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "mbid",
+          "name"
+        ],
+        "title": "SongArtist",
+        "type": "object"
+      },
+      "SongFactsResponse": {
+        "properties": {
+          "album": {
+            "$ref": "#/components/schemas/TextFact"
+          },
+          "artist": {
+            "$ref": "#/components/schemas/TextFact"
+          },
+          "duration_ms": {
+            "$ref": "#/components/schemas/NumberFact"
+          },
+          "first_release_year": {
+            "$ref": "#/components/schemas/NumberFact"
+          },
+          "title": {
+            "$ref": "#/components/schemas/TextFact"
+          }
+        },
+        "required": [
+          "title",
+          "artist",
+          "album",
+          "first_release_year",
+          "duration_ms"
+        ],
+        "title": "SongFactsResponse",
+        "type": "object"
+      },
+      "SongReportResponse": {
+        "properties": {
+          "artists": {
+            "items": {
+              "$ref": "#/components/schemas/SongArtist"
+            },
+            "title": "Artists",
+            "type": "array"
+          },
+          "facts": {
+            "$ref": "#/components/schemas/SongFactsResponse"
+          },
+          "freshness": {
+            "$ref": "#/components/schemas/Freshness"
+          },
+          "listener_mood": {
+            "$ref": "#/components/schemas/ListenerMood"
+          },
+          "mbid": {
+            "format": "uuid",
+            "title": "Mbid",
+            "type": "string"
+          },
+          "notice": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Notice"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          }
+        },
+        "required": [
+          "mbid",
+          "artists",
+          "version",
+          "facts",
+          "listener_mood",
+          "freshness",
+          "notice"
+        ],
+        "title": "SongReportResponse",
+        "type": "object"
+      },
+      "SongSearchResponse": {
+        "properties": {
+          "freshness": {
+            "$ref": "#/components/schemas/Freshness"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SongSummary"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "notice": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Notice"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "retrieved_at": {
+            "format": "date-time",
+            "title": "Retrieved At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "items",
+          "freshness",
+          "retrieved_at",
+          "notice"
+        ],
+        "title": "SongSearchResponse",
+        "type": "object"
+      },
+      "SongSummary": {
+        "properties": {
+          "album": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Album"
+          },
+          "artist": {
+            "title": "Artist",
+            "type": "string"
+          },
+          "artists": {
+            "items": {
+              "$ref": "#/components/schemas/SongArtist"
+            },
+            "title": "Artists",
+            "type": "array"
+          },
+          "first_release_year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Release Year"
+          },
+          "mbid": {
+            "format": "uuid",
+            "title": "Mbid",
+            "type": "string"
+          },
+          "source": {
+            "$ref": "#/components/schemas/FactSource"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          }
+        },
+        "required": [
+          "mbid",
+          "title",
+          "artist",
+          "artists",
+          "version",
+          "album",
+          "first_release_year",
+          "source"
+        ],
+        "title": "SongSummary",
+        "type": "object"
+      },
+      "TextFact": {
+        "properties": {
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FactSource"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "enum": [
+              "known",
+              "not_enough_data"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "status",
+          "value",
+          "message",
+          "source"
+        ],
+        "title": "TextFact",
+        "type": "object"
+      },
+      "ValidationError": {
+        "properties": {
+          "ctx": {
+            "title": "Context",
+            "type": "object"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "title": "Location",
+            "type": "array"
+          },
+          "msg": {
+            "title": "Message",
+            "type": "string"
+          },
+          "type": {
+            "title": "Error Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError",
         "type": "object"
       },
       "VersionResponse": {
@@ -111,6 +560,122 @@
         "summary": "Readiness: database reachable and migrations at head",
         "tags": [
           "operational"
+        ]
+      }
+    },
+    "/api/v1/songs/search": {
+      "get": {
+        "operationId": "search_songs_api_v1_songs_search_get",
+        "parameters": [
+          {
+            "description": "Title and/or artist",
+            "in": "query",
+            "name": "q",
+            "required": true,
+            "schema": {
+              "description": "Title and/or artist",
+              "maxLength": 120,
+              "minLength": 1,
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 10,
+              "maximum": 25,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SongSearchResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Not signed in (problem details)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "MusicBrainz or the database is unavailable and nothing is stored (problem details; `reason` and `Retry-After` when MusicBrainz is the cause)"
+          }
+        },
+        "summary": "Search any song by title and artist",
+        "tags": [
+          "songs"
+        ]
+      }
+    },
+    "/api/v1/songs/{mbid}/report": {
+      "get": {
+        "operationId": "song_report_api_v1_songs__mbid__report_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "mbid",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Mbid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SongReportResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Not signed in (problem details)"
+          },
+          "404": {
+            "description": "MusicBrainz has no such recording (problem details)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "MusicBrainz or the database is unavailable and nothing is stored (problem details; `reason` and `Retry-After` when MusicBrainz is the cause)"
+          }
+        },
+        "summary": "Report on one song: facts with their sources",
+        "tags": [
+          "songs"
         ]
       }
     },
