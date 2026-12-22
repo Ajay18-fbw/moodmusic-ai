@@ -3,8 +3,8 @@
 Not included: `catalog.track_search`, which arrives with the search endpoints that define how it
 is weighted and queried.
 
-Revision ID: 0002_catalog
-Revises: 0001_baseline
+Revision ID: 0003_catalog
+Revises: 0002_report_songs
 Created: 2026-12-22
 """
 
@@ -15,8 +15,8 @@ import sqlalchemy as sa
 from alembic import op
 from sqlalchemy.dialects import postgresql
 
-revision: str = "0002_catalog"
-down_revision: str | None = "0001_baseline"
+revision: str = "0003_catalog"
+down_revision: str | None = "0002_report_songs"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

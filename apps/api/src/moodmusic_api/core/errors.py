@@ -62,6 +62,7 @@ class AppError(Exception):
     problem_type: ProblemType = ProblemType.INTERNAL
     status_code: int = 500
     title: str = "Internal error"
+    headers: dict[str, str] | None = None
 
     def __init__(self, detail: str | None = None, **extra: Any) -> None:
         super().__init__(detail or self.title)
@@ -73,6 +74,31 @@ class NotFoundError(AppError):
     problem_type = ProblemType.NOT_FOUND
     status_code = 404
     title = "Not found"
+
+
+class UnauthenticatedError(AppError):
+    problem_type = ProblemType.UNAUTHENTICATED
+    status_code = 401
+    title = "Unauthenticated"
+
+
+class InvalidInputError(AppError):
+    """Input that passes the schema but not a business rule (same shape as schema errors)."""
+
+    problem_type = ProblemType.VALIDATION_ERROR
+    status_code = 422
+    title = "Validation error"
+
+
+class ProviderProblemError(AppError):
+    problem_type = ProblemType.PROVIDER_UNAVAILABLE
+    status_code = 503
+    title = "Provider unavailable"
+
+    def __init__(self, detail: str, *, provider: str, reason: str, retry_after: int | None) -> None:
+        super().__init__(detail, provider=provider, reason=reason)
+        if retry_after is not None:
+            self.headers = {"Retry-After": str(retry_after)}
 
 
 class PayloadTooLargeError(AppError):
@@ -118,6 +144,7 @@ async def _app_error_handler(request: Request, exc: Exception) -> JSONResponse:
         type_uri=exc.problem_type.uri,
         title=exc.title,
         detail=exc.detail,
+        headers=exc.headers,
         **exc.extra,
     )
 

@@ -146,7 +146,7 @@ ORDER BY user_id, purpose, created_at DESC;
 
 ## 4. `catalog` schema
 
-Created in migration `0002_catalog` (licences in `0001_baseline`), except `track_search`, which arrives with the search endpoints. Constraint names and indexes on foreign keys are in the migration.
+Created in migration `0003_catalog` (licences in `0001_baseline`), except `track_search`, which arrives with the search endpoints. Constraint names and indexes on foreign keys are in the migration.
 
 ```sql
 CREATE TABLE catalog.licenses (
@@ -299,6 +299,48 @@ CREATE TABLE catalog.ingestion_runs (
 - **A stored track that no longer passes the rules** gets `track_sources.status = 'unavailable'`. It becomes active again if a later import accepts it. An import never changes `tracks.status`, which is our own decision.
 - **Genres and tags** from the provider use `source = 'provider'`. New tags get the category `instrument` or `other`, because Jamendo does not separate moods from themes. An import never changes the category of an existing tag.
 - **Removing a provider** deletes its sources, external IDs, and every track, album and artist nothing else uses, in one transaction. Genre and tag names stay as vocabulary, and past run reports stay as a record. **For M2:** tables that reference `catalog.tracks` (plays, library, playlists) must decide what happens to their rows, or removal will fail on the foreign key.
+
+### 4.1 Report songs (M1a, migration `0002_report_songs`)
+
+Songs that users search for and read reports on ([ADR-011](docs/adr/0011-song-reports-musicbrainz-jamendo.md)). They are kept apart from `catalog.tracks`, because they cannot be played or analysed and often lack facts that a track must have.
+
+```sql
+CREATE TABLE catalog.report_songs (
+  mbid                uuid PRIMARY KEY,               -- MusicBrainz recording ID, also the public ID
+  title               text NOT NULL,
+  artist_credit       text NOT NULL,                  -- as printed: 'A feat. B'
+  artists             jsonb NOT NULL,                 -- [{"mbid", "name"}]
+  disambiguation      text,                           -- 'live, 2015'
+  album_mbid          uuid,                           -- MusicBrainz release group
+  album_title         text,                           -- both or neither
+  first_release_date  text CHECK (first_release_date ~ '^[0-9]{4}(-[0-9]{2}(-[0-9]{2})?)?$'),
+  duration_ms         integer CHECK (duration_ms > 0),
+  source              text NOT NULL DEFAULT 'musicbrainz' CHECK (source IN ('musicbrainz')),
+  is_complete         boolean NOT NULL,               -- false: a lookup may still fill the gaps
+  retrieved_at        timestamptz NOT NULL,           -- when the source's data was read
+  merged_into         uuid REFERENCES catalog.report_songs(mbid),  -- MusicBrainz merged this recording
+  created_at          timestamptz NOT NULL DEFAULT now(),
+  updated_at          timestamptz NOT NULL DEFAULT now(),
+  CHECK ((album_mbid IS NULL) = (album_title IS NULL)),
+  CHECK (merged_into <> mbid)
+);
+
+-- Remote searches only; a local index needs no cache
+CREATE TABLE catalog.song_search_cache (
+  provider      text NOT NULL,                        -- 'musicbrainz_api'
+  query_hash    bytea NOT NULL CHECK (octet_length(query_hash) = 32),  -- SHA-256 of the normalised search
+  song_mbids    uuid[] NOT NULL,                      -- best match first
+  retrieved_at  timestamptz NOT NULL,
+  PRIMARY KEY (provider, query_hash)
+);
+CREATE INDEX song_search_cache_retrieved_idx ON catalog.song_search_cache (retrieved_at);
+```
+
+- **Key:** the MusicBrainz ID is the primary key instead of a UUIDv7, so any search source leads to the same song. `merged_into` keeps old IDs working after a merge. Listener ratings (M2) will reference the surviving row.
+- **NULL means "the source does not say"**, and the API shows "not enough data yet".
+- **Every fact in a row has the same source**, named in `source`. The value list is extended by migration.
+- **Incomplete rows** come from sources without every field (the MusicBrainz canonical dump has no release year). They never overwrite a complete row.
+- **No search text and no user reference** is stored, only a hash of the search.
 
 ---
 
@@ -709,6 +751,7 @@ Every table below is included in `GET /me/export` and is purged on account delet
 | Companion conversations (V2) | 30 days by default. User can delete sooner. | `expire_companion` job |
 | Application logs | 30 days, contain no personal data | Log platform setting |
 | Database backups | 35-day rolling window. Documented in the privacy notice as the maximum lag for deletion. | Provider configuration |
+| Cached song searches | Refreshed after 7 days (1 day when empty). Deleted after 30 days. No user reference. | Deleted when a later search is stored |
 | Temporary analysis audio | Deleted as soon as extraction finishes | Pipeline `finally` block + temp directory sweep |
 
 ---
@@ -741,8 +784,8 @@ Every table below is included in `GET /me/export` and is purged on account delet
 
 **Reference seeds** are version-controlled and idempotent:
 
-- `catalog.licenses` (CC family + CC0): 31 rows. **Migration 0001:** CC0 1.0, plus BY, BY-SA, BY-ND, BY-NC, BY-NC-SA and BY-NC-ND at 4.0 and 3.0. **Migration 0002:** the same six at 2.5, 2.0 and 1.0. Version 2.1 has only national texts and is not seeded; an import reports it as `licence_not_seeded`.
-- `catalog.genres`, `catalog.tags` (taxonomy aligned with MTG-Jamendo tag names): tables in migration 0002, filled from provider tags during import. The MTG-Jamendo list measured in spike C is added with the tag enrichment (M1b)
+- `catalog.licenses` (CC family + CC0): 31 rows. **Migration 0001:** CC0 1.0, plus BY, BY-SA, BY-ND, BY-NC, BY-NC-SA and BY-NC-ND at 4.0 and 3.0. **Migration 0003:** the same six at 2.5, 2.0 and 1.0. Version 2.1 has only national texts and is not seeded; an import reports it as `licence_not_seeded`.
+- `catalog.genres`, `catalog.tags` (taxonomy aligned with MTG-Jamendo tag names): tables in migration 0003, filled from provider tags during import. The MTG-Jamendo list measured in spike C is added with the tag enrichment (M1b)
 - `reco.algorithm_versions` (`hybrid-1.0.0`): **seeded in migration 0001**
 - `intel.feature_sets` (`v1`): **seeded in M3** with the feature pipeline that defines it
 

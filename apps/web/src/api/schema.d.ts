@@ -38,6 +38,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/songs/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Search any song by title and artist */
+        get: operations["search_songs_api_v1_songs_search_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/songs/{mbid}/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Report on one song: facts with their sources */
+        get: operations["song_report_api_v1_songs__mbid__report_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/version": {
         parameters: {
             query?: never;
@@ -59,6 +93,36 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** FactSource */
+        FactSource: {
+            /**
+             * Label
+             * @constant
+             */
+            label: "MusicBrainz";
+            /**
+             * Name
+             * @constant
+             */
+            name: "musicbrainz";
+            /**
+             * Retrieved At
+             * Format: date-time
+             */
+            retrieved_at: string;
+            /** Url */
+            url: string;
+        };
+        /**
+         * Freshness
+         * @enum {string}
+         */
+        Freshness: "live" | "cached" | "stale";
+        /** HTTPValidationError */
+        HTTPValidationError: {
+            /** Detail */
+            detail?: components["schemas"]["ValidationError"][];
+        };
         /** HealthResponse */
         HealthResponse: {
             /**
@@ -66,6 +130,42 @@ export interface components {
              * @constant
              */
             status: "ok";
+        };
+        /**
+         * ListenerMood
+         * @description Listener ratings arrive with accounts (M2).
+         */
+        ListenerMood: {
+            /** Message */
+            message: string;
+            /**
+             * Status
+             * @constant
+             */
+            status: "not_enough_data";
+        };
+        /** Notice */
+        Notice: {
+            /**
+             * Code
+             * @constant
+             */
+            code: "provider_unavailable";
+            /** Message */
+            message: string;
+        };
+        /** NumberFact */
+        NumberFact: {
+            /** Message */
+            message: string | null;
+            source: components["schemas"]["FactSource"] | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "known" | "not_enough_data";
+            /** Value */
+            value: number | null;
         };
         /** ReadinessResponse */
         ReadinessResponse: {
@@ -78,6 +178,99 @@ export interface components {
              * @constant
              */
             status: "ready";
+        };
+        /** SongArtist */
+        SongArtist: {
+            /**
+             * Mbid
+             * Format: uuid
+             */
+            mbid: string;
+            /** Name */
+            name: string;
+        };
+        /** SongFactsResponse */
+        SongFactsResponse: {
+            album: components["schemas"]["TextFact"];
+            artist: components["schemas"]["TextFact"];
+            duration_ms: components["schemas"]["NumberFact"];
+            first_release_year: components["schemas"]["NumberFact"];
+            title: components["schemas"]["TextFact"];
+        };
+        /** SongReportResponse */
+        SongReportResponse: {
+            /** Artists */
+            artists: components["schemas"]["SongArtist"][];
+            facts: components["schemas"]["SongFactsResponse"];
+            freshness: components["schemas"]["Freshness"];
+            listener_mood: components["schemas"]["ListenerMood"];
+            /**
+             * Mbid
+             * Format: uuid
+             */
+            mbid: string;
+            notice: components["schemas"]["Notice"] | null;
+            /** Version */
+            version: string | null;
+        };
+        /** SongSearchResponse */
+        SongSearchResponse: {
+            freshness: components["schemas"]["Freshness"];
+            /** Items */
+            items: components["schemas"]["SongSummary"][];
+            notice: components["schemas"]["Notice"] | null;
+            /**
+             * Retrieved At
+             * Format: date-time
+             */
+            retrieved_at: string;
+        };
+        /** SongSummary */
+        SongSummary: {
+            /** Album */
+            album: string | null;
+            /** Artist */
+            artist: string;
+            /** Artists */
+            artists: components["schemas"]["SongArtist"][];
+            /** First Release Year */
+            first_release_year: number | null;
+            /**
+             * Mbid
+             * Format: uuid
+             */
+            mbid: string;
+            source: components["schemas"]["FactSource"];
+            /** Title */
+            title: string;
+            /** Version */
+            version: string | null;
+        };
+        /** TextFact */
+        TextFact: {
+            /** Message */
+            message: string | null;
+            source: components["schemas"]["FactSource"] | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "known" | "not_enough_data";
+            /** Value */
+            value: string | null;
+        };
+        /** ValidationError */
+        ValidationError: {
+            /** Context */
+            ctx?: Record<string, never>;
+            /** Input */
+            input?: unknown;
+            /** Location */
+            loc: (string | number)[];
+            /** Message */
+            msg: string;
+            /** Error Type */
+            type: string;
         };
         /** VersionResponse */
         VersionResponse: {
@@ -139,6 +332,105 @@ export interface operations {
                 };
             };
             /** @description Not ready (problem details list the failing checks) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    search_songs_api_v1_songs_search_get: {
+        parameters: {
+            query: {
+                /** @description Title and/or artist */
+                q: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SongSearchResponse"];
+                };
+            };
+            /** @description Not signed in (problem details) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description MusicBrainz or the database is unavailable and nothing is stored (problem details; `reason` and `Retry-After` when MusicBrainz is the cause) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    song_report_api_v1_songs__mbid__report_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mbid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SongReportResponse"];
+                };
+            };
+            /** @description Not signed in (problem details) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description MusicBrainz has no such recording (problem details) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description MusicBrainz or the database is unavailable and nothing is stored (problem details; `reason` and `Retry-After` when MusicBrainz is the cause) */
             503: {
                 headers: {
                     [name: string]: unknown;

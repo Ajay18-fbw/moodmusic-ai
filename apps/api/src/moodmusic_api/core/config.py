@@ -6,14 +6,18 @@ start-up fail immediately with a clear error, instead of failing later at runtim
 
 from __future__ import annotations
 
+import re
 from enum import StrEnum
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import Field, SecretStr, field_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from moodmusic_api import __version__
+
+# A contact URL or an email address, with nothing that could break out of the header comment.
+_CONTACT_RE = re.compile(r"(https?://[^\s()<>]+|[^\s()<>@]+@[^\s()<>@]+\.[^\s()<>@]+)")
 
 
 class Environment(StrEnum):
@@ -48,6 +52,31 @@ class Settings(BaseSettings):
 
     # Default request-body limit (API_SPECIFICATION.md section 7).
     max_body_bytes: int = Field(default=64 * 1024, ge=1024)
+
+    # Until accounts exist (M2), catalogue and song endpoints answer 401 unless this local-only
+    # flag is on. It is refused in staging and production.
+    dev_open_catalogue: bool = False
+
+    # Sent in the User-Agent, as MusicBrainz requires. Without it no request is made.
+    musicbrainz_contact: str | None = Field(default=None, max_length=200, repr=False)
+    # Shared by every MusicBrainz request of this process. The published limit is 1 per second.
+    musicbrainz_min_interval_seconds: float = Field(default=1.1, ge=1.0, le=60)
+
+    @field_validator("musicbrainz_contact")
+    @classmethod
+    def _contact_is_url_or_email(cls, value: str | None) -> str | None:
+        contact = (value or "").strip()
+        if not contact:
+            return None
+        if not contact.isascii() or not _CONTACT_RE.fullmatch(contact):
+            raise ValueError("MM_MUSICBRAINZ_CONTACT must be a URL or an email address")
+        return contact
+
+    @model_validator(mode="after")
+    def _open_catalogue_is_local_only(self) -> Settings:
+        if self.dev_open_catalogue and self.is_production_like:
+            raise ValueError("MM_DEV_OPEN_CATALOGUE is not allowed in staging or production")
+        return self
 
     @field_validator("database_url")
     @classmethod

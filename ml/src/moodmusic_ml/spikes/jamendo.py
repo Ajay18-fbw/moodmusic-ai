@@ -25,7 +25,7 @@ API_BASE = "https://api.jamendo.com/v3.0"
 MAX_PAGE_SIZE = 200
 REDACTED = "[REDACTED]"
 
-# Licence codes seeded by apps/api migrations 0001 and 0002 (catalog.licenses). Kept in sync by hand for the
+# Licence codes seeded by apps/api migrations 0001 and 0003 (catalog.licenses). Kept in sync by hand for the
 # spike; the spike reports any licence the catalogue uses that is not seeded yet.
 SEEDED_LICENCE_CODES = frozenset(
     {"CC0-1.0"}
