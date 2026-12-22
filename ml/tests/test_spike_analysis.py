@@ -3,15 +3,8 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from moodmusic_ml.spikes.analysis import (
-    KK_MAJOR,
-    KK_MINOR,
-    PITCH_CLASSES,
-    TrackAnalysis,
-    analyse_file,
-    estimate_key,
-    throughput_summary,
-)
+from moodmusic_ml.audio.key import KK_MAJOR, KK_MINOR, PITCH_CLASSES, estimate_key
+from moodmusic_ml.spikes.analysis import TrackAnalysis, analyse_file, throughput_summary
 
 
 @pytest.mark.parametrize("tonic", range(12))

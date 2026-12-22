@@ -1,6 +1,6 @@
 # SPIKE-M0: Data feasibility report
 
-- **Status:** In progress (2026-12-22). Sections C, D and E are done, apart from the Jamendo ID overlap and Jamendo's answer on audio analysis. Sections A and B are not run yet. Results come only from real runs.
+- **Status:** In progress (2026-12-22). Sections B–E are done, apart from the by-ear checks in B, the Jamendo ID overlap, and Jamendo's answer on audio analysis. Section A is not run yet. Results come only from real runs.
 - **Owner:** product owner + developer
 - **Roadmap items:** [DEVELOPMENT_ROADMAP.md](../../DEVELOPMENT_ROADMAP.md) M0 items 0.8–0.12
 - **Decision needed:** go / no-go / adjust on (1) Jamendo as the primary source, (2) catalogue seed size, (3) analysis throughput.
@@ -13,9 +13,9 @@
 |---|---|---|
 | Jamendo developer account and client ID; accept the API terms | Product owner (account creation and terms are yours to accept) | ☐ |
 | Put the client ID in `.env` as `MM_JAMENDO_CLIENT_ID=...` (never commit `.env`) | Product owner | ☐ |
-| Approve downloading DEAM annotations + metadata (and later audio) from the official page | Product owner | ☑ annotations, metadata, manual (2026-12-21); audio not yet |
+| Approve downloading DEAM annotations + metadata + audio from the official page | Product owner | ☑ annotations, metadata, manual (2026-12-21); audio (2026-12-22) |
 | Approve downloading the MTG-Jamendo metadata TSVs from the official GitHub repository | Product owner | ☑ (2026-12-21) |
-| Choose ~50 tracks we may analyse (CC-licensed demo files, or research audio under its terms) | Product owner + developer | ☐ |
+| Choose ~50 tracks we may analyse (CC-licensed demo files, or research audio under its terms) | Product owner + developer | ☑ 50 of DEAM's 58 full-length songs |
 
 ## A. Catalogue (Jamendo), item 0.8
 
@@ -38,21 +38,26 @@ This writes `data/spikes/jamendo/` (git-ignored): `tracks.json` (raw metadata, d
 
 ## B. Analysis throughput, item 0.9
 
-**Run** (local files only; analysis is temporary and features only are kept):
+**Done 2026-12-22** on 50 full-length DEAM songs (IDs 2001–2050, about 4 minutes each), because the catalogue will hold full tracks, not 45-second excerpts. Laptop CPU with 18 threads.
 
 ```powershell
-py -m uv run mm-ml spike analyse path\to\permitted-audio --limit 50 --catalogue-size 5000
+py -m uv run mm-ml spike analyse <data-root>\interim\spike-b-full-songs --limit 50 --catalogue-size 5000
+py -m uv run mm-ml r1 features <data-root>\interim\deam\MEMD_audio --workers 8
 ```
 
 | Question | Result | Source |
 |---|---|---|
-| Seconds per track (mean / p95), single process | _pending_ | real |
-| Projected hours for the seed catalogue | _pending_ | real |
-| Tempo sanity: spot-check 10 tracks by ear or tap tempo; octave errors seen? | _pending_ | real |
-| Key sanity: spot-check 10 tracks; relative major/minor confusions? | _pending_ | real |
-| Decode failures (format, length) | _pending_ | real |
+| Seconds per track (mean / median / p95), single process: tempo, key and loudness | **3.4 / 3.3 / 6.2** | real |
+| Projected hours for 5,000 tracks, single process | **4.7** (the ML_STRATEGY estimate was 1–3) | real |
+| The full 136-feature set, 8 processes | All 1,802 DEAM files (about 26 hours of audio) in 6.3 minutes | real |
+| Projected hours for 5,000 tracks, full feature set, 8 processes | **about 1.4** (the row above, scaled by audio length) | projection |
+| Decode failures | **0 of 1,802** MP3 files | real |
+| Tempo range | 86–172 BPM. Whether any are octave errors has not been checked. | real |
+| Tempo and key sanity by ear, 10 tracks | _pending: needs a listener_ | |
 
-Already verified on **synthetic** audio only (unit tests): a 12 s C major triad with a click every 0.5 s gives 120 BPM ± 4% and "C major"; all 24 rotated Krumhansl–Kessler profiles are recognised.
+The projections cover analysis only. Fetching the audio takes extra time, which depends on the provider.
+
+Verified on **synthetic** audio (unit tests): click tracks at 90 and 120 BPM are measured within 4%, major and minor triads are told apart, halving the amplitude lowers loudness by 6.02 dB, and all 24 rotated Krumhansl–Kessler profiles are recognised.
 
 ## C. Research datasets, item 0.10
 
@@ -124,5 +129,5 @@ The test split (258 of 1,802 songs, 129 artist groups) is frozen in `data/splits
 |---|---|---|
 | Jamendo as the primary catalogue and playback source | _pending_ | |
 | Catalogue seed size | _pending_ | |
-| Analysis throughput acceptable (hours for the seed) | _pending_ | |
+| Analysis throughput acceptable (hours for the seed) | **Go** | About 1.4 hours for 5,000 tracks on 8 processes; run it as an offline batch |
 | DEAM grouping strategy | **Go** | Group by linked artist credits: 904 groups, 100% coverage, no artist on both sides |

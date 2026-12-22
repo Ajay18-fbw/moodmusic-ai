@@ -1,0 +1,16 @@
+# EXP-B1: classical models on feature set F1 (docs/experiments/EXP-B1.md).
+# Fixed before the first run. Changing a budget after seeing results needs a note in the report.
+# 2026-12-22: after the first ridge run, its alpha range was widened from 1-1e4 to 0.01-1e4, because
+# the inner search kept choosing the lower edge for arousal. Budgets are unchanged.
+experiment: EXP-B1
+seed: 20261221
+outer_splits: 5
+repeats: 3
+inner_splits: 4
+# Random-search candidates per outer fold. Slower models get fewer.
+candidates:
+  ridge: 30
+  svr: 30
+  random_forest: 8
+  gradient_boosting: 12
+  mlp: 15

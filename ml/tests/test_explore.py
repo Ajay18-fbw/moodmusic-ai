@@ -2,6 +2,7 @@ import json
 import math
 import random
 from pathlib import Path
+from xml.etree import ElementTree
 
 import pandas as pd
 import pytest
@@ -84,7 +85,7 @@ def test_cli_explore_uses_only_development_songs(deam_dir: Path, tmp_path: Path)
     (folder / "static_annotations_songs_1_2000.csv").write_text(
         "\n".join(["workerID, SongId, Valence, Arousal", *rows]) + "\n", encoding="utf-8"
     )
-    split_dir, out, figure = tmp_path / "split", tmp_path / "eda.json", tmp_path / "fig.png"
+    split_dir, out, figure = tmp_path / "split", tmp_path / "eda.json", tmp_path / "fig.svg"
     common = ["--deam-dir", str(deam_dir)]
     runner = CliRunner()
     assert runner.invoke(app, ["r1", "split", *common, "--out", str(split_dir)]).exit_code == 0
@@ -97,4 +98,6 @@ def test_cli_explore_uses_only_development_songs(deam_dir: Path, tmp_path: Path)
     assert record["labels"]["songs"] == record["reliability"]["songs"] == dev_size < 168
     assert record["reliability"]["ratings"] == dev_size * 6
     assert math.isfinite(record["reliability"]["valence"]["icc_of_mean"])
-    assert figure.read_bytes().startswith(b"\x89PNG")
+    drawing = ElementTree.fromstring(figure.read_text(encoding="utf-8"))  # noqa: S314 - our own file
+    circles = drawing.findall(".//{http://www.w3.org/2000/svg}circle")
+    assert len(circles) == dev_size  # one dot per development song, none from the test set

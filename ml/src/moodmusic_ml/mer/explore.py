@@ -9,7 +9,6 @@ from __future__ import annotations
 import statistics
 from collections import Counter
 from collections.abc import Sequence
-from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -111,76 +110,108 @@ def explore(
     }
 
 
-def plot_labels(data: pd.DataFrame, dev_ids: Sequence[int], path: Path) -> None:
-    """Valence-arousal scatter of the development songs, with marginal histograms."""
-    from matplotlib.backends.backend_agg import FigureCanvasAgg
-    from matplotlib.figure import Figure
+def labels_svg(data: pd.DataFrame, dev_ids: Sequence[int]) -> str:
+    """Valence-arousal scatter of the development songs, with marginal histograms, as SVG.
 
+    Written by hand instead of with a plotting library: one figure does not justify the extra
+    dependencies in the lockfile and the security audit.
+    """
     ink, muted, grid, mark, band = "#191919", "#666666", "#e4e4e4", "#257de0", "#f3f3f3"
+    left, top, side, bar_area, gap = 64, 128, 560, 80, 10
     dev = data[data["song_id"].isin(set(dev_ids))]
-    figure = Figure(figsize=(7.2, 7.2), dpi=150, facecolor="white", layout="constrained")
-    FigureCanvasAgg(figure)
-    axes = figure.subplot_mosaic(
-        [["top", "."], ["main", "right"]],
-        width_ratios=[5, 1],
-        height_ratios=[1, 5],
-    )
-    main, top, right = axes["main"], axes["top"], axes["right"]
 
-    main.axvspan(-AMBIGUITY_MARGIN, AMBIGUITY_MARGIN, color=band, linewidth=0, zorder=0)
-    main.axhspan(-AMBIGUITY_MARGIN, AMBIGUITY_MARGIN, color=band, linewidth=0, zorder=0)
-    main.axhline(0, color=muted, linewidth=0.8, zorder=1)
-    main.axvline(0, color=muted, linewidth=0.8, zorder=1)
-    main.scatter(
-        dev["valence"],
-        dev["arousal"],
-        s=22,
-        color=mark,
-        alpha=0.55,
-        edgecolors="white",
-        linewidths=0.5,
-        zorder=2,
-    )
-    counts = Counter(dev["quadrant"])
-    corners = {
-        "Q1": (0.97, 0.97, "right", "top", "happy / excited"),
-        "Q2": (-0.97, 0.97, "left", "top", "tense / angry"),
-        "Q3": (-0.97, -0.97, "left", "bottom", "sad / low"),
-        "Q4": (0.97, -0.97, "right", "bottom", "calm / relaxed"),
-    }
-    for quadrant, (x, y, horizontal, vertical, name) in corners.items():
-        share = counts[quadrant] / len(dev)
-        main.text(
-            x,
-            y,
-            f"{quadrant} {name}\n{counts[quadrant]} songs ({share:.0%})",
-            ha=horizontal,
-            va=vertical,
-            color=ink,
-            fontsize=9,
+    def x_of(value: float) -> float:
+        return left + (value + 1) / 2 * side
+
+    def y_of(value: float) -> float:
+        return top + (1 - value) / 2 * side
+
+    def text(x: float, y: float, content: str, *, anchor: str, size: int, fill: str) -> str:
+        return (
+            f'<text x="{x:.1f}" y="{y:.1f}" text-anchor="{anchor}" font-size="{size}" '
+            f'fill="{fill}">{content}</text>'
         )
-    ticks = [-1, -0.5, 0, 0.5, 1]
-    main.set(xlim=(-1, 1), ylim=(-1, 1), xticks=ticks, yticks=ticks)
-    main.set_xlabel("Valence (negative to positive)", color=ink)
-    main.set_ylabel("Arousal (calm to energetic)", color=ink)
+
+    margin = AMBIGUITY_MARGIN * side
+    parts = [
+        f'<rect x="{x_of(-AMBIGUITY_MARGIN):.1f}" y="{top}" width="{margin:.1f}" '
+        f'height="{side}" fill="{band}"/>',
+        f'<rect x="{left}" y="{y_of(AMBIGUITY_MARGIN):.1f}" width="{side}" '
+        f'height="{margin:.1f}" fill="{band}"/>',
+    ]
+    for tick in (-1.0, -0.5, 0.0, 0.5, 1.0):
+        stroke = muted if tick == 0 else grid
+        x, y = x_of(tick), y_of(tick)
+        parts.append(
+            f'<path d="M{x:.1f} {top}V{top + side}M{left} {y:.1f}H{left + side}" '
+            f'stroke="{stroke}" fill="none"/>'
+        )
+        label = f"{tick:g}".replace("-", "\u2212")
+        parts.append(text(x, top + side + 18, label, anchor="middle", size=12, fill=muted))
+        parts.append(text(left - 8, y + 4, label, anchor="end", size=12, fill=muted))
 
     # Means of ten 1-9 ratings lie on a 0.025 grid. Edges halfway between grid points put exactly
     # two values in every bin; edges on the grid would show a false comb pattern.
-    bins = (np.arange(42) * 0.05 - 1.0125).tolist()
-    top.hist(dev["valence"], bins=bins, color=mark, rwidth=0.85)
-    right.hist(dev["arousal"], bins=bins, color=mark, rwidth=0.85, orientation="horizontal")
-    top.set(xlim=(-1, 1), xticks=[], yticks=[])
-    right.set(ylim=(-1, 1), xticks=[], yticks=[])
-    for axis in (main, top, right):
-        axis.tick_params(colors=muted, length=0, labelsize=9)
-        for side in axis.spines.values():
-            side.set_visible(False)
-    main.set_axisbelow(True)
-    main.grid(color=grid, linewidth=0.6)
-    figure.suptitle(
-        f"DEAM labels, {len(dev):,} development songs (shaded: ambiguous band)",
-        color=ink,
-        fontsize=11,
+    edges = np.arange(42) * 0.05 - 1.0125
+    width = 0.05 / 2 * side - 2
+    valence_counts, _ = np.histogram(dev["valence"], bins=edges)
+    arousal_counts, _ = np.histogram(dev["arousal"], bins=edges)
+    for start, count in zip(edges, valence_counts, strict=False):
+        height = count / max(valence_counts) * bar_area
+        if count:
+            parts.append(
+                f'<rect x="{x_of(start) + 1:.1f}" y="{top - gap - height:.1f}" '
+                f'width="{width:.1f}" height="{height:.1f}" fill="{mark}"/>'
+            )
+    for start, count in zip(edges, arousal_counts, strict=False):
+        if count:
+            parts.append(
+                f'<rect x="{left + side + gap}" y="{y_of(start + 0.05) + 1:.1f}" '
+                f'width="{count / max(arousal_counts) * bar_area:.1f}" height="{width:.1f}" '
+                f'fill="{mark}"/>'
+            )
+
+    dots = "".join(
+        f'<circle cx="{x_of(v):.1f}" cy="{y_of(a):.1f}" r="4"/>'
+        for v, a in zip(dev["valence"], dev["arousal"], strict=True)
     )
-    path.parent.mkdir(parents=True, exist_ok=True)
-    figure.savefig(path, metadata={"Software": None})
+    parts.append(f'<g fill="{mark}" fill-opacity="0.55" stroke="#ffffff">{dots}</g>')
+
+    counts = Counter(dev["quadrant"])
+    corners = {
+        "Q1": (left + side - 8, top + 20, "end", "happy / excited"),
+        "Q2": (left + 8, top + 20, "start", "tense / angry"),
+        "Q3": (left + 8, top + side - 26, "start", "sad / low"),
+        "Q4": (left + side - 8, top + side - 26, "end", "calm / relaxed"),
+    }
+    for quadrant, (x, y, anchor, name) in corners.items():
+        share = f"{counts[quadrant]} songs ({counts[quadrant] / len(dev):.0%})"
+        parts.append(text(x, y, f"{quadrant} {name}", anchor=anchor, size=13, fill=ink))
+        parts.append(text(x, y + 16, share, anchor=anchor, size=13, fill=ink))
+
+    total_width, total_height = left + side + gap + bar_area + 16, top + side + 52
+    middle = left + side / 2
+    title = f"DEAM labels, {len(dev):,} development songs (shaded: ambiguous band)"
+    parts.append(text(middle, 24, title, anchor="middle", size=15, fill=ink))
+    parts.append(
+        text(
+            middle,
+            top + side + 40,
+            "Valence (negative to positive)",
+            anchor="middle",
+            size=13,
+            fill=ink,
+        )
+    )
+    parts.append(
+        f'<g transform="translate(18 {top + side / 2:.1f}) rotate(-90)">'
+        + text(0, 0, "Arousal (calm to energetic)", anchor="middle", size=13, fill=ink)
+        + "</g>"
+    )
+    body = "\n".join(parts)
+    return (
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {total_width} {total_height}" '
+        f'width="{total_width}" height="{total_height}" role="img" '
+        f'font-family="system-ui, sans-serif"><title>{title}</title>\n'
+        f'<rect width="100%" height="100%" fill="#ffffff"/>\n{body}\n</svg>\n'
+    )

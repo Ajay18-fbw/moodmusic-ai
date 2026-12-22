@@ -138,7 +138,7 @@ def test_cli_split_then_baseline(deam_dir: Path, tmp_path: Path) -> None:
     record = json.loads(out.read_text(encoding="utf-8"))
     assert record["experiment"] == "EXP-B1"
     assert record["seed"] == 20261221
-    assert {"git_sha", "packages", "created_at", "manifest_digest"} <= set(record)
+    assert {"git_sha", "code_digest", "packages", "created_at", "manifest_digest"} <= set(record)
     dev_ids = set(read_ids(split_dir / "dev_ids.txt"))
     test_ids = set(read_ids(split_dir / "test_ids.txt"))
     assert record["results"]["repeats"] == 3

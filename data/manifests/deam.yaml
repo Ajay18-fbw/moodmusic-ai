@@ -1,7 +1,7 @@
 name: deam
 version: "2026-12-raw"
 source_url: https://cvml.unige.ch/databases/DEAM/
-license: "Dataset CC BY-NC (per the DEAM manual; re-check the official PDF in M0); audio per-track Creative Commons"
+license: "Dataset CC BY-NC (DEAM manual section 3, checked 2026-12-21); audio per-track Creative Commons"
 commercial_use: false
 citation: "Aljanaki, Yang & Soleymani (2017). Developing a benchmark for emotional analysis of music. PLOS ONE 12(3): e0173392"
 downloaded_at: 2026-12-21
@@ -16,10 +16,11 @@ files:
   - path: raw/deam/manual.pdf
     sha256: "e27163350e0c65061862fae5fbbe06ca444f5dab083b74be1476a3dfc31f7b9b"
     bytes: 118251
-  # Audio (about 1.3 GB) is needed from R1 feature extraction on, not for the M0 spike.
+  # Audio: 1,802 MP3 files named <song id>.mp3. Kept outside the repository (see TECH_STACK.md section 10).
   - path: raw/deam/DEAM_audio.zip
-    sha256: null
+    sha256: "e2814325f573ade8caebc697f0efcfdf7207142b737d72558a416117ca591353"
+    bytes: 1343203527
 notes: >-
-  Annotations, metadata and manual downloaded 2026-12-21; audio not yet. Static per-song annotations are on a 1-9 scale and are rescaled to [-1, 1]
+  Annotations, metadata and manual downloaded 2026-12-21; audio 2026-12-22. Static per-song annotations are on a 1-9 scale and are rescaled to [-1, 1]
   with y' = (y - 5) / 4 in preprocessing. Models trained on DEAM are for non-commercial use only.
   File names follow the dataset page at download time; correct them here if they differ.

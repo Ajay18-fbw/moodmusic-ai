@@ -2,7 +2,7 @@
 
 **Mood-aware discovery of independent music: transparent recommendations, honest music intelligence, private wellbeing insights.**
 
-> **Status: milestone M0 nearly complete (2026-12-22).** The skeleton exists: API health endpoints, baseline migration, web shell, CI, ADRs and the data tooling. There are **no product features yet**, and **no emotion model has been trained**; only a reference baseline exists ([EXP-B1](docs/experiments/EXP-B1.md)). The catalogue and audio-analysis spikes wait on a Jamendo client ID and permitted audio ([SPIKE-M0](docs/experiments/SPIKE-M0.md)).
+> **Status: milestone M0 nearly complete (2026-12-22).** The skeleton exists: API health endpoints, baseline migration, web shell, CI, ADRs and the data tooling. There are **no product features yet**. The first emotion models are trained and compared for research only: they work on 45-second excerpts, but **not yet for valence on full songs** ([EXP-B1](docs/experiments/EXP-B1.md)). The catalogue spike waits on a Jamendo client ID ([SPIKE-M0](docs/experiments/SPIKE-M0.md)).
 
 ---
 
@@ -16,12 +16,13 @@ MoodMusic AI is a web app where you:
 4. **Explore music intelligence:** tempo, key, loudness, energy and *predicted* perceived emotion, each with its confidence and how it was computed.
 5. **Reflect.** See your own mood and listening trends, described as patterns, never as health claims. Your data is opt-in, exportable and deletable.
 
-What it is **not**: a medical or therapy product, a mainstream-catalogue streaming service, or a system that infers your emotions. Your mood is always **self-reported**.
+What it is **not**: a medical or therapy product, a streaming service for mainstream songs (they get a report and open in your own music app), or a system that infers your emotions. Your mood is always **self-reported**.
 
 ## Key decisions at a glance
 
 | Topic | Decision | Details |
 |---|---|---|
+| Song search and reports | MusicBrainz for any song, mainstream included; mood comes from listener ratings. | [ADR-011](docs/adr/0011-song-reports-musicbrainz-jamendo.md) |
 | Catalogue and playback | Jamendo (CC-licensed, non-commercial terms) + local demo tracks, behind provider adapters. **Spotify excluded** from the MVP. | [DATA_SOURCES.md](DATA_SOURCES.md) |
 | Architecture | Modular-monolith FastAPI + React/TS SPA + PostgreSQL (pgvector, pg_trgm) + offline ML pipelines | [SYSTEM_ARCHITECTURE.md](SYSTEM_ARCHITECTURE.md) |
 | Recommender | Content-based + uncertainty-aware mood fit + goal context + novelty, MMR diversity, exact explanations. CF/MF/LTR later, once data exists. | [RECOMMENDATION_ENGINE.md](RECOMMENDATION_ENGINE.md) |
@@ -104,6 +105,7 @@ The API serves `/api/v1/healthz`, `/api/v1/readyz` (database and migration check
 | Spike B, analysis throughput | `uv run mm-ml spike analyse <folder of permitted audio>` |
 | Spike C, DEAM / MTG-Jamendo checks | `uv run mm-ml spike datasets --deam-dir ... --mtg-dir ...` |
 | R1: freeze the DEAM test split, mean baseline | `uv run mm-ml r1 split --deam-dir ...` · `uv run mm-ml r1 baseline-mean --deam-dir ...` |
+| R1: extract features, train, compare | `uv run mm-ml r1 features <audio folder>` · `uv run mm-ml r1 train --deam-dir ... --model svr` · `uv run mm-ml r1 compare` |
 
 ## Data, music and licences
 

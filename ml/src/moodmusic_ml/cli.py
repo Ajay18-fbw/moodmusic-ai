@@ -276,7 +276,7 @@ def r1_explore(
     deam_dir: DeamDir,
     split_dir: Path = Path("data/splits/deam"),
     out: Path = Path("data/experiments/EXP-B1/exploration.json"),
-    figure: Path = Path("docs/experiments/figures/deam-labels.png"),
+    figure: Path = Path("docs/experiments/figures/deam-labels.svg"),
     seed: Seed = _DEFAULT_SEED,
     folds: Annotated[int, typer.Option(min=2)] = 5,
     repeats: Annotated[int, typer.Option(min=1)] = 3,
@@ -284,7 +284,7 @@ def r1_explore(
 ) -> None:
     """DEAM exploratory analysis on the dev set: labels, noise ceiling and artist leakage."""
     from moodmusic_ml.mer.deam import find_files
-    from moodmusic_ml.mer.explore import explore, plot_labels
+    from moodmusic_ml.mer.explore import explore, labels_svg
     from moodmusic_ml.mer.reliability import RATINGS_GLOB, load_ratings
     from moodmusic_ml.mer.splits import DEV_IDS_FILE, read_ids
 
@@ -298,7 +298,8 @@ def r1_explore(
         repeats=repeats,
         seed=seed,
     )
-    plot_labels(data, dev_ids, figure)
+    figure.parent.mkdir(parents=True, exist_ok=True)
+    figure.write_text(labels_svg(data, dev_ids), encoding="utf-8", newline="\n")
     metadata = run_metadata(
         seed=seed,
         config={"folds": folds, "repeats": repeats, "split_dir": split_dir.as_posix()},
@@ -306,6 +307,137 @@ def r1_explore(
     )
     write_json({"experiment": "EXP-B1", "step": "exploration", **metadata, "results": results}, out)
     _echo_json(results)
+
+
+FeaturesDir = Annotated[Path, typer.Option(help="Folder of the feature cache.")]
+_FEATURES_DIR = Path("data/processed/deam-f1")
+_RESULTS_DIR = Path("data/experiments/EXP-B1")
+_DEAM_MANIFEST = Path("data/manifests/deam.yaml")
+
+
+def _feature_file(features_dir: Path, manifest: Path) -> Path:
+    from moodmusic_ml.audio.extract import cache_key
+
+    return features_dir / cache_key(_digest(manifest)) / "features.csv"
+
+
+@r1_app.command("features")
+def r1_features(
+    audio_dir: Path,
+    features_dir: FeaturesDir = _FEATURES_DIR,
+    workers: Annotated[int, typer.Option(min=1)] = 8,
+    manifest: Path = _DEAM_MANIFEST,
+) -> None:
+    """Extract feature set F1 from the DEAM recordings, once per data and feature version."""
+    import time
+
+    from moodmusic_ml.audio.extract import extract_all, songs_in, to_frame
+
+    out = _feature_file(features_dir, manifest)
+    if out.is_file():
+        typer.echo(f"already extracted: {out}")
+        return
+    started = time.perf_counter()
+    results = extract_all(songs_in(audio_dir), workers=workers)
+    frame = to_frame(results)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    frame.to_csv(out, index=False, lineterminator="\n")
+    report = {
+        "songs": len(results),
+        "extracted": len(frame),
+        "features": frame.shape[1] - 1,
+        "missing_values": int(frame.isna().sum().sum()),
+        "failures": {str(r.song_id): r.error for r in results if r.error},
+        "workers": workers,
+        "wall_seconds": round(time.perf_counter() - started, 1),
+        "mean_seconds_per_song_in_worker": round(sum(r.seconds for r in results) / len(results), 3),
+        **run_metadata(
+            seed=_DEFAULT_SEED, config={"cache": out.parent.name}, manifest_digest=_digest(manifest)
+        ),
+    }
+    write_json(report, out.parent / "report.json")
+    _echo_json(report)
+
+
+@r1_app.command("train")
+def r1_train(
+    deam_dir: DeamDir,
+    model: Annotated[str, typer.Option(help="One of the models in the experiment config.")],
+    config: Path = Path("ml/configs/EXP-B1.yaml"),
+    split_dir: Path = Path("data/splits/deam"),
+    features_dir: FeaturesDir = _FEATURES_DIR,
+    out: Path = _RESULTS_DIR,
+    workers: Annotated[int, typer.Option(min=1)] = 4,
+    manifest: Path = _DEAM_MANIFEST,
+) -> None:
+    """EXP-B1: nested grouped cross-validation of one model on the dev set."""
+    import time
+
+    import pandas as pd
+    import yaml
+
+    from moodmusic_ml.mer.baselines import DIMENSIONS
+    from moodmusic_ml.mer.models import nested_cv, slice_report
+    from moodmusic_ml.mer.splits import DEV_IDS_FILE, read_ids
+
+    settings = yaml.safe_load(config.read_text(encoding="utf-8"))
+    features = pd.read_csv(_feature_file(features_dir, manifest))
+    columns = [c for c in features.columns if c != "song_id"]
+    dev_ids = read_ids(split_dir / DEV_IDS_FILE)
+    data = _load_deam(deam_dir).merge(features, on="song_id", how="inner", validate="one_to_one")
+    data = data[data["song_id"].isin(set(dev_ids))].reset_index(drop=True).copy()
+    if len(data) != len(dev_ids):
+        raise typer.BadParameter(f"features cover {len(data)} of {len(dev_ids)} dev songs")
+
+    started = time.perf_counter()
+    results: dict[str, Any] = {}
+    for dimension in DIMENSIONS:
+        scores = nested_cv(
+            data,
+            columns,
+            dimension,
+            model,
+            outer_splits=settings["outer_splits"],
+            repeats=settings["repeats"],
+            inner_splits=settings["inner_splits"],
+            candidates=settings["candidates"][model],
+            seed=settings["seed"],
+            workers=workers,
+        )
+        results[dimension] = {
+            **scores,
+            "slices": slice_report(data, scores["out_of_fold"], dimension),
+        }
+    record = {
+        "experiment": settings["experiment"],
+        "model": model,
+        "features": len(columns),
+        "wall_seconds": round(time.perf_counter() - started, 1),
+        **run_metadata(seed=settings["seed"], config=settings, manifest_digest=_digest(manifest)),
+        "results": results,
+    }
+    write_json(record, out / f"f1_{model}.json")
+    for dimension in DIMENSIONS:
+        fold_ccc = [fold["ccc"] for fold in results[dimension]["per_fold"]]
+        typer.echo(f"{model} {dimension}: mean CCC {sum(fold_ccc) / len(fold_ccc):.4f}")
+
+
+@r1_app.command("compare")
+def r1_compare(results_dir: Path = _RESULTS_DIR) -> None:
+    """Rank the trained models by mean CCC and test each against the best."""
+    from moodmusic_ml.mer.models import MODELS, summarise
+
+    records = {}
+    for model in MODELS:
+        path = results_dir / f"f1_{model}.json"
+        if path.is_file():
+            records[model] = json.loads(path.read_text(encoding="utf-8"))
+    if not records:
+        typer.echo(f"No trained models in {results_dir}", err=True)
+        raise typer.Exit(2)
+    summary = summarise(records)
+    write_json(summary, results_dir / "f1_comparison.json")
+    _echo_json(summary)
 
 
 if __name__ == "__main__":

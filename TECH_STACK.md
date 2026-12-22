@@ -145,6 +145,7 @@ The product owner's machine runs Windows 11.
 - The API, web and ML spike code all run natively on Windows. Python 3.12 is pinned (`.python-version`) and installed by uv; the system Python is not used.
 - If `uv python install` fails inside `AppData` (seen when uv runs from a sandboxed app), set `UV_PYTHON_INSTALL_DIR` to a folder in your profile, e.g. `%USERPROFILE%\.uv-python`.
 - **Do not keep the repository in a OneDrive-synced folder.** `.venv` and `node_modules` hold tens of thousands of files: sync slows installs a lot and can lock files mid-install. Use a path such as `C:\dev\MoodAi_music`, or pause sync while installing.
+  If the repository has to stay in OneDrive, keep the large parts out of it: set `UV_PROJECT_ENVIRONMENT` to a folder such as `%USERPROFILE%\.venvs\moodmusic-ai` together with `UV_LINK_MODE=copy`, and keep dataset audio in a separate data folder such as `%USERPROFILE%\moodmusic-data` (pass it with `--data-root`).
 - ffmpeg is optional for now: the `soundfile` wheels bundle libsndfile 1.2, which decodes MP3, WAV, FLAC and OGG.
 
 ## 11. Deliberately not used (yet), and when to reconsider

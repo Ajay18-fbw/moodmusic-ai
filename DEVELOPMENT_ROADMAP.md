@@ -10,7 +10,7 @@ Version 0.1 (draft for approval) · 2026-12-20
 
 | Phase | Milestones | Outcome | Estimate |
 |---|---|---|---|
-| **MVP** | M0–M7 | Private beta for 10–30 testers. All P0 requirements done. | ~18–23 focused weeks |
+| **MVP** | M0–M7 | Private beta for 10–30 testers. All P0 requirements done. | ~19–25 focused weeks |
 | **V2** | M8–M12 | CF hybrid, companion, listening arcs, pattern insights, provider expansion | Planned after beta learnings |
 | **Research** | R1–R5 (parallel tracks) | Emotion models, deep and transfer learning, CF/MF from scratch, LTR and off-policy evaluation | Interleaved; never blocks the MVP |
 
@@ -87,7 +87,8 @@ flowchart LR
 | 0.5 | Done | Contrast, landmark and axe tests; 94 KB gzipped JS (budget 250 KB). |
 | 0.6 | Done | Runs on GitHub Actions; green on `main` since 7b556fd. |
 | 0.7 | Done | [docs/adr](docs/adr/README.md) |
-| 0.8–0.9 | Tooling ready, tested on synthetic data | 0.8 is blocked on the Jamendo client ID; 0.9 needs permitted audio (DEAM audio would do). See [SPIKE-M0.md](docs/experiments/SPIKE-M0.md). |
+| 0.8 | Tooling ready, tested on synthetic data | Blocked on the Jamendo client ID. See [SPIKE-M0.md](docs/experiments/SPIKE-M0.md). |
+| 0.9 | Done (2026-12-22), except the by-ear check | Measured on DEAM audio: about 1.4 hours for 5,000 full tracks on 8 processes. |
 | 0.10 | Done (2026-12-21), except the Jamendo ID overlap | DEAM: 1,802 songs, 100% artist coverage, Q2/Q4 under-represented. MTG-Jamendo: 55,609 tracks, 95/41/59 tags. The overlap needs spike A. |
 | 0.11 | Done, one open question | All three sources checked. Jamendo's terms don't mention audio analysis, so the product owner needs to ask them ([SPIKE-M0.md](docs/experiments/SPIKE-M0.md) section D). |
 | 0.12 | Done | Split frozen, mean baseline and exploration in [EXP-B1.md](docs/experiments/EXP-B1.md). The exploration is a tested command (`mm-ml r1 explore`) instead of a notebook, so it can be rerun. |
@@ -102,9 +103,19 @@ flowchart LR
 
 **You will learn:** clean architecture set-up, migrations, structured logging, STFT and onset basics (spike B), and dataset hygiene.
 
-### M1: Catalogue and playback vertical slice (≈2–3 weeks)
+### M1: Song reports, catalogue and playback vertical slice (≈3–5 weeks)
 
-**Goal:** search → play, legally and reliably.
+**Goal:** search any song → read its report; search Jamendo → play. Built in that order ([ADR-011](docs/adr/0011-song-reports-musicbrainz-jamendo.md)).
+
+**M1a: song reports (needs no Jamendo client ID)**
+
+- Coverage test first: about 50 Hindi, Punjabi and English songs in MusicBrainz and AcousticBrainz.
+- Update DATABASE_SCHEMA.md and API_SPECIFICATION.md for report songs and song mood ratings.
+- MusicBrainz adapter: search, cache, one shared limiter of about 1 request per second, contact in the User-Agent from configuration.
+- Report page: facts with sources, "not enough data yet", "Open in" links. Check each linked service's terms.
+- Ratings need accounts, so the one-tap rating ships in M2.
+
+**M1b: Jamendo catalogue and playback**
 
 - `catalog` schema. `CatalogProvider` and `PlaybackProvider` adapters for Jamendo, plus a `local_file` adapter and a demo catalogue manifest.
 - Ingestion pipeline: idempotent upserts, licence normalisation and rejection, the provider's download-permission flag, removal of all content from one provider, run reports, MTG-Jamendo tag enrichment by Jamendo ID.
@@ -113,7 +124,7 @@ flowchart LR
 - Scheduler container plus the daily source-availability job.
 - *Until M2 lands, catalogue endpoints run behind a local-only development flag. Production always requires auth.*
 
-**Exit:** E2E search → play on the seeded catalogue. Attribution contract tests pass. Search p95 under 300 ms. Forced source error auto-advances. axe passes on the player.
+**Exit:** E2E search → report for a mainstream song, with no invented values and a working MusicBrainz-down state. E2E search → play on the seeded catalogue. Attribution contract tests pass. Search p95 under 300 ms. Forced source error auto-advances. axe passes on the player.
 
 **You will learn:** adapter pattern, full-text search ranking, trigram similarity, HTML media APIs.
 
@@ -122,6 +133,7 @@ flowchart LR
 - `identity` schema. Register, login, refresh (rotation + reuse detection) and logout. `/me`, preferences, the consent ledger, rate limiting, security headers, audit events.
 - Onboarding UI: consent screen (equal-weight choices), taste grid, taste submission.
 - Privacy UI: consents, export (JSON v1), account deletion with grace period and purge job.
+- **One-tap song mood rating** and listener summary on reports (FR-REP-03, FR-REP-04), included in export and deletion.
 - `activity.plays`, listening sessions, history page with delete.
 - Test harnesses: **IDOR generator**, **deletion-completeness**, **log scrubbing**.
 
@@ -210,7 +222,7 @@ flowchart LR
 
 ## 6. Critical path and risks to the schedule
 
-- **Critical path:** M0 → M1 → (M2 ∥ M3) → M4 → M5 → M7. R1 must finish its baseline before M3 needs a model; a fallback is to ship M3 with the Ridge baseline.
+- **Critical path:** M0 → M1 → (M2 ∥ M3) → M4 → M5 → M7. R1 must finish its baseline before M3 needs a model; a fallback is to ship M3 with the Ridge baseline, for **arousal only**: no EXP-B1 model predicts valence on full songs yet ([EXP-B1](docs/experiments/EXP-B1.md) §7).
 - **Biggest schedule risks:**
   - Jamendo access or terms (mitigated by the M0 spike and the local demo catalogue)
   - audio-analysis throughput (mitigated by parallelism and a smaller seed)

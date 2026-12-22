@@ -5,6 +5,7 @@ Plain JSON for M0 and R1 baselines; MLflow takes over with the first real traini
 
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import os
@@ -14,7 +15,15 @@ from importlib import metadata
 from pathlib import Path
 from typing import Any
 
-_PACKAGES = ("numpy", "pandas", "scikit-learn", "librosa", "moodmusic-core", "moodmusic-ml")
+_PACKAGES = (
+    "numpy",
+    "scipy",
+    "pandas",
+    "scikit-learn",
+    "librosa",
+    "moodmusic-core",
+    "moodmusic-ml",
+)
 
 
 def find_repo_root(start: Path | None = None) -> Path | None:
@@ -52,6 +61,17 @@ def git_sha(repo_root: Path | None = None) -> str:
     return "unknown"
 
 
+def code_digest(package_dir: Path | None = None) -> str:
+    """SHA-256 of this package's Python files. Unlike the commit, it also covers uncommitted edits."""
+    root = package_dir or Path(__file__).parent
+    digest = hashlib.sha256()
+    for path in sorted(root.rglob("*.py"), key=lambda p: p.relative_to(root).as_posix()):
+        digest.update(path.relative_to(root).as_posix().encode() + b"\0")
+        # Line endings differ between Windows and Linux checkouts of the same commit.
+        digest.update(path.read_bytes().replace(b"\r\n", b"\n") + b"\0")
+    return digest.hexdigest()
+
+
 def _version(package: str) -> str | None:
     try:
         return metadata.version(package)
@@ -65,6 +85,7 @@ def run_metadata(
     return {
         "created_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "git_sha": git_sha(),
+        "code_digest": code_digest(),
         "seed": seed,
         "config": config,
         "manifest_digest": manifest_digest,

@@ -85,11 +85,11 @@ Every model that reaches `staging` gets a card at `docs/model-cards/<name>-<vers
 
 ### 3.5 Compute
 
-Everything in the MVP runs on a laptop CPU. Estimated costs, to be verified in M0:
+Everything in the MVP runs on a laptop CPU. Costs:
 
-- librosa feature extraction: roughly 1–3 seconds per minute of audio per core.
+- librosa feature extraction: about 1.5 seconds per DEAM file (mostly 45-second excerpts) in each of 8 parallel workers, for the full F1 set (measured in M0).
 - DEAM training with classical models: minutes.
-- A 5k-track catalogue analysis: about 1–3 hours single-threaded, parallelised with `joblib`.
+- A 5k-track catalogue analysis: 4.7 hours single-threaded for tempo, key and loudness alone, or about 1.4 hours for the full F1 set on 8 processes ([SPIKE-M0](docs/experiments/SPIKE-M0.md) section B).
 - CNN experiments (R2) benefit from a GPU, which could be a free or cheap cloud notebook. They are not needed for the MVP.
 
 ---
@@ -323,8 +323,8 @@ Computed per dimension (valence, arousal):
 
 ### 5.10 Domain shift, bias and limitations
 
-- **Excerpt vs full track:** windowing plus aggregation (EXP-B7 tests mean vs median vs chorus-detection).
-- **Source match:** DEAM includes Jamendo and FMA music, which is close to our catalogue, so domain shift should be moderate. Verify by comparing the predicted distributions on the catalogue with the DEAM label distribution, and by a **listening spot-check of 50 catalogue tracks** (qualitative, documented).
+- **Excerpt vs full track:** windowing plus aggregation (EXP-B7 tests mean vs median vs chorus-detection). **Measured in EXP-B1: valence models trained on DEAM excerpts score a CCC of about 0 on DEAM's 43 full-length development songs, with or without windowing** ([EXP-B1](docs/experiments/EXP-B1.md) §7). Recommendation: until that is solved, do not show predicted valence for catalogue tracks or rank by it.
+- **Source match:** DEAM includes Jamendo and FMA music, which is close to our catalogue, so moderate domain shift was expected. The full-song result above is a warning that it may be larger. Verify by comparing the predicted distributions on the catalogue with the DEAM label distribution, and by a **listening spot-check of 50 catalogue tracks** (qualitative, documented).
 - **Cultural bias:** the annotations come from crowdsourced, mostly Western listeners rating mostly Western music. Perceived emotion varies across cultures. This is disclosed in the model card.
 - **Licence:** a model trained on DEAM (BY-NC) is for **non-commercial use only**. This is recorded in `intel.model_versions.license_constraints`.
 

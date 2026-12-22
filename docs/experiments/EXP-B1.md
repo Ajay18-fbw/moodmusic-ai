@@ -1,6 +1,6 @@
 # EXP-B1: Classical emotion models on DEAM
 
-- **Status:** Started 2026-12-22. The split is frozen, and the exploration and mean baseline are done. **No audio model has been trained yet**; that needs `DEAM_audio.zip`.
+- **Status:** In progress (2026-12-22). Five models are trained and compared on feature set F1, on the development set. **SVR is the current choice for both dimensions.** Feature set F2 and the final test-set run are still open. Valence does **not** work on full-length songs yet (section 7).
 - **Question:** which classical model and feature set predicts valence and arousal best? ([ML_STRATEGY.md](../../ML_STRATEGY.md) §5.12)
 - **Data:** DEAM (Aljanaki, Yang & Soleymani 2017, *PLOS ONE*), CC BY-NC. All numbers here are **real**. Except for the split table, they use the **development set only**.
 
@@ -8,6 +8,9 @@
 py -m uv run mm-ml r1 split --deam-dir data/interim/deam          # refuses to overwrite the frozen split
 py -m uv run mm-ml r1 baseline-mean --deam-dir data/interim/deam
 py -m uv run mm-ml r1 explore --deam-dir data/interim/deam
+py -m uv run mm-ml r1 features <data-root>\interim\deam\MEMD_audio --workers 8
+py -m uv run mm-ml r1 train --deam-dir data/interim/deam --model svr   # ridge, svr, random_forest, gradient_boosting, mlp
+py -m uv run mm-ml r1 compare
 ```
 
 ## 1. Frozen split
@@ -71,7 +74,7 @@ The ceiling treats every rater as interchangeable, so a rater who always scores 
 
 ## 5. What the labels look like
 
-![Scatter of valence against arousal for the 1,544 development songs. The points run diagonally from sad and low-energy to happy and energetic, with few songs in the tense and calm corners.](figures/deam-labels.png)
+![Scatter of valence against arousal for the 1,544 development songs. The points run diagonally from sad and low-energy to happy and energetic, with few songs in the tense and calm corners.](figures/deam-labels.svg)
 
 | Development set | 2013 | 2014 | 2015 | All |
 |---|---|---|---|---|
@@ -88,8 +91,70 @@ The ceiling treats every rater as interchangeable, so a rater who always scores 
 4. **2015 differs, but it is small.** 43 songs, about 5 raters each instead of 10, and full songs instead of excerpts. Don't read much into its correlation.
 5. One song (ID 1968) has an averaged arousal that disagrees with its own rater scores, by 0.155 on the [−1, 1] scale. The published average is kept.
 
-## 6. Next steps
+## 6. Five models on feature set F1
 
-1. Download `DEAM_audio.zip` (1.34 GB; needs the product owner's approval).
-2. Extract feature set F1, then run Ridge, SVR, random forest, gradient boosting and MLP with nested grouped cross-validation.
-3. Compare everything with sections 3 and 4.
+**Setup.** 136 features per song (timbre, harmony, rhythm, loudness), 1,544 development songs. The outer loop is 5 artist-grouped folds × 3 repeats. Settings are chosen by random search in 4 grouped inner folds that never see the outer validation songs. Search budgets are in [`ml/configs/EXP-B1.yaml`](../../ml/configs/EXP-B1.yaml). Mean ± standard deviation over the 15 folds:
+
+| | Valence CCC | Valence RMSE | Arousal CCC | Arousal RMSE | Training time |
+|---|---|---|---|---|---|
+| Mean baseline (§3) | 0 | 0.291 | 0 | 0.321 | – |
+| Line from the *true* other label | 0.47 | – | 0.47 | – | – |
+| Ridge | 0.650 ± 0.039 | 0.213 | 0.677 ± 0.034 | 0.231 | 1.5 min |
+| **SVR (RBF)** | **0.675 ± 0.032** | **0.207** | 0.701 ± 0.032 | 0.222 | 2.5 min |
+| Random forest | 0.634 ± 0.033 | 0.207 | 0.671 ± 0.041 | 0.220 | 11 min |
+| Gradient boosting | 0.664 ± 0.035 | 0.207 | **0.712 ± 0.034** | **0.214** | 13 min |
+| MLP | 0.653 ± 0.030 | 0.216 | 0.686 ± 0.036 | 0.229 | 8 min |
+| Noise ceiling (§4) | 0.89 | – | 0.92 | – | – |
+
+The "line from the true other label" row is not a usable model. It shows what the correlation between valence and arousal is worth by itself: a perfect energy detector would score 0.47 on valence.
+
+Training times are with 6 workers while two models trained side by side.
+
+**Is the best model really better?** Difference in CCC between the best model and each other one, with the corrected resampled t-test (Nadeau & Bengio), because folds share training songs:
+
+| Valence: SVR minus | Difference (95% CI) | p | Arousal: gradient boosting minus | Difference (95% CI) | p |
+|---|---|---|---|---|---|
+| Gradient boosting | 0.011 (−0.010, 0.032) | 0.29 | SVR | 0.011 (−0.007, 0.030) | 0.22 |
+| MLP | 0.022 (0.001, 0.042) | 0.037 | MLP | 0.026 (−0.003, 0.056) | 0.078 |
+| Ridge | 0.026 (0.010, 0.041) | 0.004 | Ridge | 0.035 (0.006, 0.064) | 0.020 |
+| Random forest | 0.041 (0.019, 0.064) | 0.001 | Random forest | 0.042 (0.021, 0.062) | 0.001 |
+
+The p-values are not adjusted for making four comparisons. After a Holm correction, SVR still beats Ridge and random forest on valence, and gradient boosting still beats only random forest on arousal.
+
+**Choice on F1: SVR for both.** It is best on valence, and on arousal it is not distinguishable from gradient boosting, so the simpler model wins the tie (ML_STRATEGY §5.12). Ridge is close behind and easier to explain.
+
+**Note on the search range.** The first Ridge run kept choosing the lowest allowed penalty for arousal, so the range was widened from 1–10⁴ to 0.01–10⁴ before the other models ran. Ridge's scores did not change (0.650 / 0.677).
+
+## 7. Where the models fail
+
+SVR, out-of-fold predictions of the first repeat. CCC inside a narrow group is always lower than overall, because there is less variation to explain. Compare RMSE and bias as well.
+
+| Group | Songs | Valence CCC | Valence RMSE | Valence bias | Arousal CCC | Arousal RMSE | Arousal bias |
+|---|---|---|---|---|---|---|---|
+| Q1 happy | 554 | 0.35 | 0.19 | −0.10 | 0.33 | 0.19 | −0.09 |
+| Q2 tense | 196 | 0.19 | 0.26 | **+0.19** | 0.33 | 0.24 | −0.15 |
+| Q3 sad | 588 | 0.43 | 0.20 | +0.08 | 0.44 | 0.21 | +0.09 |
+| Q4 calm | 206 | 0.29 | 0.23 | **−0.15** | 0.18 | 0.29 | **+0.19** |
+| 2013 excerpts | 625 | 0.76 | 0.21 | +0.03 | 0.56 | 0.26 | −0.03 |
+| 2014 excerpts | 876 | 0.61 | 0.20 | −0.02 | 0.80 | 0.19 | +0.03 |
+| **2015 full songs** | **43** | **0.00** | **0.32** | 0.00 | 0.45 | 0.24 | 0.00 |
+
+1. **Valence does not work on full-length songs.** All five models score between −0.14 and 0.00 there, and their error (0.32 to 0.35) is larger than always predicting those songs' average (0.28). The catalogue consists of full songs, so this matters more than the averages above.
+   - Cutting each song into 45-second windows and averaging the predictions, as planned for production, did not help: CCC 0.01 (95% interval −0.24 to 0.25). This was a one-off check, not yet a repository command.
+   - On these songs the valence predictions correlate with *true arousal* (r = 0.49) and not with true valence (r = 0.01). In the training excerpts, energetic music is mostly happy. In these 43 songs it is not (r = −0.22), and the model seems to carry the old pattern over.
+   - Caution: 43 songs is few, they have about 5 raters each, and they also differ from the excerpts in source and year. This shows that the model does not transfer to them. It does not show that length is the reason.
+2. **Calm (Q4) and tense (Q2) songs are pulled towards the common corners.** Calm songs are predicted as more energetic and less pleasant than they are, tense songs as more pleasant. The "relax" and "wind down" goals depend on Q4.
+3. **On excerpts, valence is more than energy detection.** Within the low, middle and high thirds of arousal, SVR still reaches a valence CCC of 0.59, 0.58 and 0.42.
+
+## 8. Limits of these results
+
+- They are development-set estimates. The model was picked because it scored best here, so its score is slightly optimistic. The test set has not been used.
+- The result files name commit 9d46063, but the training code was not committed when they were made. From now on every result also records a digest of the code. Ridge and SVR should be rerun from the commit that contains this code, and must give the same numbers.
+- Search budgets were small for the slow models (8 candidates for random forest, 12 for gradient boosting).
+
+## 9. Next steps
+
+1. Rerun Ridge and SVR from the committed code.
+2. Look for valence features that hold on full songs, before M3 shows a predicted valence for any catalogue track. EXP-B7 (windowing) and EXP-B5 (pretrained embeddings) are the planned routes.
+3. Feature set F2 (DEAM's own openSMILE features, `features.zip`, 574 MB; needs the product owner's approval), to finish the comparison.
+4. EXP-B2 (weighting by rater agreement) and EXP-B3 (quadrants), then the single test-set run.
