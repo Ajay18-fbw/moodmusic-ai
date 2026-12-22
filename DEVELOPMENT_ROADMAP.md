@@ -114,6 +114,7 @@ flowchart LR
 - MusicBrainz adapter: search, cache, one shared limiter of about 1 request per second, contact in the User-Agent from configuration.
 - Report page: facts with sources, "not enough data yet", "Open in" links. Check each linked service's terms.
 - Ratings need accounts, so the one-tap rating ships in M2.
+- **Progress (2026-12-22):** the search and report endpoints and pages are written. Search lives on Discover and Home; reports are at `/songs/{mbid}`. The E2E check in the exit criteria was run by hand against a simulated MusicBrainz and is not in CI yet.
 
 **M1b: Jamendo catalogue and playback**
 

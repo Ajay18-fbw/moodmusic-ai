@@ -30,7 +30,7 @@ export const sections: readonly Section[] = [
     inBottomBar: true,
     milestone: "M1",
     summary:
-      "Search the Creative Commons catalogue by title, artist, genre, mood region, tempo and key. Every track shows its licence and artist credit.",
+      "Search for any song and read its report. Playable Creative Commons music joins this page later in M1.",
   },
   {
     path: "/check-in",
