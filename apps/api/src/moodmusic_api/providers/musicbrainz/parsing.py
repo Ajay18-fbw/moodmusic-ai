@@ -15,7 +15,7 @@ from moodmusic_api.providers.songs import AlbumRef, ArtistRef, SongFacts
 # A lookup lists at most this many releases, ordered by ID, not by relevance.
 LINKED_RELEASES_LIMIT = 25
 
-_LUCENE_SPECIAL_RE = re.compile(r'([+\-&|!(){}\[\]^"~*?:\\/])')
+_QUOTED_SPECIAL_RE = re.compile(r'(["\\])')
 _PARTIAL_DATE_RE = re.compile(r"[0-9]{4}(-[0-9]{2}(-[0-9]{2})?)?")
 
 _ALBUM_TYPES = {"Album": 0, "EP": 1}
@@ -30,14 +30,16 @@ class UnexpectedResponseError(ValueError):
 def build_search_query(terms: str) -> str:
     """Every word must appear in the title, an alias or the artist name.
 
-    Words are lower-cased, so AND/OR/NOT are never operators, and special characters are escaped.
+    Each word is quoted. That makes operators and special characters plain text, and it keeps a
+    word whole: MusicBrainz splits Devanagari words at vowel signs, and unquoted pieces match
+    unrelated songs.
     """
     clauses = []
     for word in terms.lower().split():
         if not any(char.isalnum() for char in word):
             continue
-        escaped = _LUCENE_SPECIAL_RE.sub(r"\\\1", word)
-        clauses.append(f"(recording:{escaped} OR alias:{escaped} OR artist:{escaped})")
+        quoted = '"' + _QUOTED_SPECIAL_RE.sub(r"\\\1", word) + '"'
+        clauses.append(f"(recording:{quoted} OR alias:{quoted} OR artist:{quoted})")
     if not clauses:
         raise ValueError("the search has no letters or digits")
     return " AND ".join(clauses) + " AND NOT video:true"
@@ -113,7 +115,7 @@ def _collapse_duplicates(songs: Iterable[SongFacts]) -> tuple[SongFacts, ...]:
     """Show one entry per title, artist and version, at its best rank.
 
     MusicBrainz often holds several recordings of one song (album, compilation, remaster).
-    The earliest dated one is kept, because it is the most likely original.
+    The most likely original is kept: one on an official album, then the earliest.
     """
     best: dict[tuple[str, str, str], SongFacts] = {}
     for song in songs:
@@ -123,8 +125,12 @@ def _collapse_duplicates(songs: Iterable[SongFacts]) -> tuple[SongFacts, ...]:
             (song.disambiguation or "").casefold(),
         )
         kept = best.get(key)
-        if kept is None or (song.first_release_date or "9999") < (
-            kept.first_release_date or "9999"
-        ):
+        if kept is None or _originality(song) < _originality(kept):
             best[key] = song  # assigning to an existing key keeps its position
     return tuple(best.values())
+
+
+def _originality(song: SongFacts) -> tuple[bool, str]:
+    """Sorts the likely original first. Album comes before date, because stray entries without
+    an official album often carry a wrong early year."""
+    return song.album is None, song.first_release_date or "9999"

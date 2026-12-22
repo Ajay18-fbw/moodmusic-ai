@@ -6,6 +6,7 @@ Responses are synthetic, shaped like the documented web service JSON. No test us
 from __future__ import annotations
 
 import asyncio
+import re
 from collections.abc import Callable
 from typing import Any
 from uuid import UUID
@@ -72,35 +73,28 @@ def recording(**overrides: Any) -> dict[str, Any]:
 # ------------------------------------------------------------------ query building
 def test_query_requires_every_word_in_title_or_artist() -> None:
     assert build_search_query("Hi Arijit") == (
-        "(recording:hi OR alias:hi OR artist:hi) AND "
-        "(recording:arijit OR alias:arijit OR artist:arijit) AND NOT video:true"
+        '(recording:"hi" OR alias:"hi" OR artist:"hi") AND '
+        '(recording:"arijit" OR alias:"arijit" OR artist:"arijit") AND NOT video:true'
     )
 
 
-def test_query_escapes_lucene_syntax_and_drops_bare_punctuation() -> None:
-    query = build_search_query('AC/DC & x") OR artist:*')
-    assert "recording:ac\\/dc" in query
-    assert '\\"\\)' in query
-    assert "recording:artist\\:\\*" in query
-    assert "recording:or " in query  # lower-cased, so not an operator
+def test_query_quotes_every_word_and_drops_bare_punctuation() -> None:
+    query = build_search_query('AC/DC & x") OR artist:* तुम')
+    for word in ('"ac/dc"', '"x\\")"', '"or"', '"artist:*"', '"तुम"'):
+        assert f"recording:{word} OR" in query
     assert "&" not in query
 
 
-def test_query_accepts_devanagari_and_gurmukhi() -> None:
-    assert "recording:तुम" in build_search_query("तुम ही हो")
-    assert "recording:ਪੰਜਾਬੀ" in build_search_query("ਪੰਜਾਬੀ")
-
-
 @given(st.text(max_size=60))
-def test_query_never_leaves_a_special_character_unescaped(text: str) -> None:
+def test_query_text_cannot_leave_its_quotes(text: str) -> None:
     try:
         query = build_search_query(text)
     except ValueError:
         assert not any(char.isalnum() for char in text.lower())
         return
-    words = [w for w in text.lower().split() if any(c.isalnum() for c in w)]
-    assert query.count("(") - query.count("\\(") == len(words)
-    assert query.count('"') == query.count('\\"')
+    outside = re.sub(r'"(?:[^"\\]|\\.)*"', "W", query, flags=re.DOTALL)
+    clause = r"\(recording:W OR alias:W OR artist:W\)"
+    assert re.fullmatch(rf"{clause}( AND {clause})* AND NOT video:true", outside)
 
 
 # ------------------------------------------------------------------ parsing
@@ -161,6 +155,13 @@ def test_search_collapses_copies_keeps_versions_and_skips_malformed_entries() ->
         }
     )
     assert [str(song.mbid) for song in songs] == [other, live]
+
+
+def test_a_copy_on_an_album_beats_a_stray_entry_with_an_earlier_year() -> None:
+    other = "55555555-5555-4555-8555-555555555555"
+    stray = recording(id=other, releases=[], **{"first-release-date": "1978"})
+    (song,) = parse_search({"recordings": [stray, recording()]})
+    assert str(song.mbid) == SONG
 
 
 def test_unexpected_shapes_are_rejected() -> None:
@@ -248,7 +249,7 @@ def test_requests_carry_the_configured_contact_and_expected_parameters() -> None
     assert search.headers["user-agent"] == "MoodMusicAI/0.1.0 ( https://example.org/contact )"
     assert search.url.host == "musicbrainz.org"
     assert search.url.path == "/ws/2/recording"
-    assert search.url.params["query"].startswith("(recording:example")
+    assert search.url.params["query"].startswith('(recording:"example"')
     assert lookup.url.path == f"/ws/2/recording/{SONG}"
     assert lookup.url.query == b"inc=artist-credits+releases+release-groups"
 
