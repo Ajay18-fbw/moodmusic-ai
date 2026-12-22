@@ -153,14 +153,14 @@ def test_api_errors_never_leak_the_client_id() -> None:
 def test_summary_counts_and_flags_unseeded_licences() -> None:
     tracks = [
         _track(),
-        _track(id="2", license_ccurl="http://creativecommons.org/licenses/by/2.5/"),
+        _track(id="2", license_ccurl="http://creativecommons.org/licenses/by/2.1/jp/"),
         _track(id="3", artist_name=""),
     ]
     summary = summarise([assess_track(t) for t in tracks])
     assert summary["tracks"] == 3
     assert summary["accepted"] == 2
     assert summary["rejections"] == {"missing_attribution": 1}
-    assert summary["licences_not_seeded"] == ["CC-BY-2.5"]
+    assert summary["licences_not_seeded"] == ["CC-BY-2.1"]
     assert summary["commercial_use_share"] == pytest.approx(1 / 3, abs=1e-4)
     json.dumps(summary)  # serialisable
 

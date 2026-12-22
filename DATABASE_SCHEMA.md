@@ -146,6 +146,8 @@ ORDER BY user_id, purpose, created_at DESC;
 
 ## 4. `catalog` schema
 
+Created in migration `0002_catalog` (licences in `0001_baseline`), except `track_search`, which arrives with the search endpoints. Constraint names and indexes on foreign keys are in the migration.
+
 ```sql
 CREATE TABLE catalog.licenses (
   code                 text PRIMARY KEY,               -- 'CC-BY-4.0', 'CC-BY-NC-SA-3.0', 'CC0-1.0'
@@ -256,10 +258,12 @@ CREATE TABLE catalog.track_sources (
   kind                    text NOT NULL CHECK (kind IN ('stream','file','embed')),
   external_ref            text NOT NULL,              -- provider track id or object-storage key
   license_code            text NOT NULL REFERENCES catalog.licenses(code),
+  license_url             text NOT NULL,              -- the licence chosen, incl. a national version ('.../2.0/fr/')
   attribution_text        text NOT NULL,
   source_page_url         text NOT NULL,              -- link-back required by Jamendo terms
   commercial_use_allowed  boolean NOT NULL,
-  analysis_allowed        boolean NOT NULL,           -- may we fetch audio to analyse it?
+  provider_download_allowed boolean,                  -- the artist's download flag; NULL = unknown
+  analysis_allowed        boolean NOT NULL,           -- provider terms AND the flag above; false for all Jamendo
   priority                smallint NOT NULL DEFAULT 100,
   status                  text NOT NULL DEFAULT 'active' CHECK (status IN ('active','needs_recheck','unavailable')),
   last_checked_at         timestamptz,
@@ -280,12 +284,21 @@ CREATE INDEX track_search_trgm ON catalog.track_search USING gin (title_artist g
 CREATE TABLE catalog.ingestion_runs (
   id           uuid PRIMARY KEY,
   provider     text NOT NULL,
+  kind         text NOT NULL DEFAULT 'import' CHECK (kind IN ('import','removal')),
   started_at   timestamptz NOT NULL DEFAULT now(),
   finished_at  timestamptz,
   status       text NOT NULL CHECK (status IN ('running','succeeded','failed','partial')),
-  stats        jsonb NOT NULL DEFAULT '{}'           -- created/updated/skipped/licence_rejected counts
+  stats        jsonb NOT NULL DEFAULT '{}'           -- see "Import and removal" below
 );
 ```
+
+**Import and removal**
+
+- **Matching:** a provider's artist, album or track is found again through `external_ids`. An unchanged track is not rewritten, so `updated_at` keeps its meaning.
+- **Import stats:** `fetched` = `created` + `updated` + `unchanged` + `rejected` + `duplicates`. Also `deactivated`, `pages`, `licences` (accepted, by code), `rejections` (by reason; a track can have several), `rejected_licence_urls` and `error`.
+- **A stored track that no longer passes the rules** gets `track_sources.status = 'unavailable'`. It becomes active again if a later import accepts it. An import never changes `tracks.status`, which is our own decision.
+- **Genres and tags** from the provider use `source = 'provider'`. New tags get the category `instrument` or `other`, because Jamendo does not separate moods from themes. An import never changes the category of an existing tag.
+- **Removing a provider** deletes its sources, external IDs, and every track, album and artist nothing else uses, in one transaction. Genre and tag names stay as vocabulary, and past run reports stay as a record. **For M2:** tables that reference `catalog.tracks` (plays, library, playlists) must decide what happens to their rows, or removal will fail on the foreign key.
 
 ---
 
@@ -728,12 +741,12 @@ Every table below is included in `GET /me/export` and is purged on account delet
 
 **Reference seeds** are version-controlled and idempotent:
 
-- `catalog.licenses` (CC family + CC0): **seeded in migration 0001** (13 rows: CC0 1.0, plus BY, BY-SA, BY-ND, BY-NC, BY-NC-SA and BY-NC-ND at 4.0 and 3.0). Spike A reports any other versions the catalogue uses (e.g. 2.5), which are added with M1.
-- `catalog.genres`, `catalog.tags` (taxonomy aligned with MTG-Jamendo tag names): **seeded in M1** with their tables, from the tag list measured in spike C, instead of a guessed list in M0
+- `catalog.licenses` (CC family + CC0): 31 rows. **Migration 0001:** CC0 1.0, plus BY, BY-SA, BY-ND, BY-NC, BY-NC-SA and BY-NC-ND at 4.0 and 3.0. **Migration 0002:** the same six at 2.5, 2.0 and 1.0. Version 2.1 has only national texts and is not seeded; an import reports it as `licence_not_seeded`.
+- `catalog.genres`, `catalog.tags` (taxonomy aligned with MTG-Jamendo tag names): tables in migration 0002, filled from provider tags during import. The MTG-Jamendo list measured in spike C is added with the tag enrichment (M1b)
 - `reco.algorithm_versions` (`hybrid-1.0.0`): **seeded in migration 0001**
 - `intel.feature_sets` (`v1`): **seeded in M3** with the feature pipeline that defines it
 
-**Catalogue seed.** The catalogue is **not** committed to git. It is produced by `pipelines ingest --provider jamendo --plan seed_v1`, using the developer's own Jamendo client ID, so the provider's terms apply to whoever runs it. A small demo catalogue (~50 CC0/CC-BY tracks) is fetched by `pipelines demo-catalog` from a manifest with checksums and licence fields.
+**Catalogue seed.** The catalogue is **not** committed to git. It is produced by `python -m moodmusic_api.modules.catalog.cli import`, using the developer's own Jamendo client ID, so the provider's terms apply to whoever runs it. A small demo catalogue (~50 CC0/CC-BY tracks) is fetched by `pipelines demo-catalog` from a manifest with checksums and licence fields.
 
 **Demo users.** `pipelines seed-demo` creates 3 demo personas with synthetic histories (fixed seed), all with `data_origin='demo'`, and excludes them from analytics and training.
 

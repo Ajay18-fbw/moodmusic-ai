@@ -64,8 +64,10 @@ Spotify is **excluded from the MVP**. A possible V2 adapter would let a user lin
   - **No look-alike (§3.3):** the app must not replicate Jamendo's overall experience, or look confusingly similar to it. Our mood-first design differs; keep it that way when building Discover (M1).
   - **Freshness (§3.3):** changes to content must appear as soon as reasonably possible. The daily availability job (M1) covers this.
   - **Privacy (§3.1) and branding (§4.2):** a transparent privacy policy is required, and "Jamendo" must not appear in our name or logo or suggest endorsement.
-  - **Termination (§7):** Jamendo may end access at its discretion, and all its content must then be removed. The provider adapter needs a way to remove everything from one provider.
+  - **Termination (§7):** Jamendo may end access at its discretion, and all its content must then be removed. The catalogue command `remove --provider jamendo --yes` does this (M1b).
 - **Per-track licences:** every track carries its own Creative Commons licence, returned by the API. Some permit commercial use and some do not.
+- **Licences found (2026-12-22):** in a check of 500 popular tracks, 66 used Creative Commons versions we had not seeded. Versions 1.0, 2.0 and 2.5 are now accepted. The same check rejected 9 tracks under the **Free Art License**, which stays rejected until the product owner decides.
+- **Response time:** Jamendo can take over a minute to answer. The app therefore reads metadata from its own database, and only the import job calls Jamendo for it.
 - **Rate limits:** the v3.0 docs ask apps that exceed, or expect to exceed, **500,000 hits** to contact Jamendo; they give no time period. A request returns at most 200 results. (A third-party claim of 35,000 requests a month has no official source.) Design for low request volume: batch ingestion, cache metadata as the operation reasonably needs, and fetch stream URLs just in time.
 - **Implications for our design:**
   - an attribution component on every track view and in the player (FR-CAT-04)
@@ -151,7 +153,7 @@ None of the following has been verified yet. This is a research list.
 - [ ] Track view, player and playlist rows show: title, artist credit, licence badge linking to the licence URL, "via Jamendo", and a link to the source page.
 - [ ] An "About the music" page explains Creative Commons, our sources and how to report an issue.
 - [ ] Export and share features (V2) carry attribution.
-- [ ] The ingestion job rejects tracks with missing licence, attribution or source-page data (counted in `ingestion_runs.stats.licence_rejected`).
+- [x] The ingestion job rejects tracks with missing licence, attribution or source-page data (counted by reason in `ingestion_runs.stats.rejections`).
 
 ---
 

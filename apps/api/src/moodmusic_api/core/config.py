@@ -40,6 +40,9 @@ class Settings(BaseSettings):
     db_pool_size: int = Field(default=5, ge=1, le=50)
     db_connect_timeout_seconds: float = Field(default=3.0, gt=0, le=30)
 
+    # Needed only by the catalogue import. Personal to the account holder, so treated as a secret.
+    jamendo_client_id: SecretStr | None = None
+
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
     log_json: bool = True
 
@@ -52,6 +55,11 @@ class Settings(BaseSettings):
         if not value.get_secret_value().startswith("postgresql+asyncpg://"):
             raise ValueError("MM_DATABASE_URL must use the postgresql+asyncpg:// scheme")
         return value
+
+    @field_validator("jamendo_client_id", mode="before")
+    @classmethod
+    def _blank_client_id_is_unset(cls, value: object) -> object:
+        return (value.strip() or None) if isinstance(value, str) else value
 
     @field_validator("git_sha")
     @classmethod
