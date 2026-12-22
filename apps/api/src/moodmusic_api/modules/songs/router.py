@@ -1,0 +1,59 @@
+from __future__ import annotations
+
+from typing import Annotated, Any
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, Query, Request
+
+from moodmusic_api.core.access import require_catalogue_access
+from moodmusic_api.modules.songs.schemas import (
+    SongReportResponse,
+    SongSearchResponse,
+    report_response,
+    search_response,
+)
+from moodmusic_api.modules.songs.service import SongService
+
+_RESPONSES: dict[int | str, dict[str, Any]] = {
+    401: {"description": "Not signed in (problem details)"},
+    503: {
+        "description": "MusicBrainz or the database is unavailable and nothing is stored "
+        "(problem details; `reason` and `Retry-After` when MusicBrainz is the cause)"
+    },
+}
+
+router = APIRouter(
+    prefix="/songs",
+    tags=["songs"],
+    dependencies=[Depends(require_catalogue_access)],
+    responses=_RESPONSES,
+)
+
+
+def get_song_service(request: Request) -> SongService:
+    service: SongService = request.app.state.songs
+    return service
+
+
+Service = Annotated[SongService, Depends(get_song_service)]
+
+
+@router.get(
+    "/search", response_model=SongSearchResponse, summary="Search any song by title and artist"
+)
+async def search_songs(
+    service: Service,
+    q: Annotated[str, Query(min_length=1, max_length=120, description="Title and/or artist")],
+    limit: Annotated[int, Query(ge=1, le=25)] = 10,
+) -> SongSearchResponse:
+    return search_response(await service.search(q, limit))
+
+
+@router.get(
+    "/{mbid}/report",
+    response_model=SongReportResponse,
+    summary="Report on one song: facts with their sources",
+    responses={404: {"description": "MusicBrainz has no such recording (problem details)"}},
+)
+async def song_report(service: Service, mbid: UUID) -> SongReportResponse:
+    return report_response(await service.report(mbid))

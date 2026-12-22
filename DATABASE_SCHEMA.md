@@ -287,6 +287,48 @@ CREATE TABLE catalog.ingestion_runs (
 );
 ```
 
+### 4.1 Report songs (M1a, migration `0002_report_songs`)
+
+Songs that users search for and read reports on ([ADR-011](docs/adr/0011-song-reports-musicbrainz-jamendo.md)). They are kept apart from `catalog.tracks`, because they cannot be played or analysed and often lack facts that a track must have.
+
+```sql
+CREATE TABLE catalog.report_songs (
+  mbid                uuid PRIMARY KEY,               -- MusicBrainz recording ID, also the public ID
+  title               text NOT NULL,
+  artist_credit       text NOT NULL,                  -- as printed: 'A feat. B'
+  artists             jsonb NOT NULL,                 -- [{"mbid", "name"}]
+  disambiguation      text,                           -- 'live, 2015'
+  album_mbid          uuid,                           -- MusicBrainz release group
+  album_title         text,                           -- both or neither
+  first_release_date  text CHECK (first_release_date ~ '^[0-9]{4}(-[0-9]{2}(-[0-9]{2})?)?$'),
+  duration_ms         integer CHECK (duration_ms > 0),
+  source              text NOT NULL DEFAULT 'musicbrainz' CHECK (source IN ('musicbrainz')),
+  is_complete         boolean NOT NULL,               -- false: a lookup may still fill the gaps
+  retrieved_at        timestamptz NOT NULL,           -- when the source's data was read
+  merged_into         uuid REFERENCES catalog.report_songs(mbid),  -- MusicBrainz merged this recording
+  created_at          timestamptz NOT NULL DEFAULT now(),
+  updated_at          timestamptz NOT NULL DEFAULT now(),
+  CHECK ((album_mbid IS NULL) = (album_title IS NULL)),
+  CHECK (merged_into <> mbid)
+);
+
+-- Remote searches only; a local index needs no cache
+CREATE TABLE catalog.song_search_cache (
+  provider      text NOT NULL,                        -- 'musicbrainz_api'
+  query_hash    bytea NOT NULL CHECK (octet_length(query_hash) = 32),  -- SHA-256 of the normalised search
+  song_mbids    uuid[] NOT NULL,                      -- best match first
+  retrieved_at  timestamptz NOT NULL,
+  PRIMARY KEY (provider, query_hash)
+);
+CREATE INDEX song_search_cache_retrieved_idx ON catalog.song_search_cache (retrieved_at);
+```
+
+- **Key:** the MusicBrainz ID is the primary key instead of a UUIDv7, so any search source leads to the same song. `merged_into` keeps old IDs working after a merge. Listener ratings (M2) will reference the surviving row.
+- **NULL means "the source does not say"**, and the API shows "not enough data yet".
+- **Every fact in a row has the same source**, named in `source`. The value list is extended by migration.
+- **Incomplete rows** come from sources without every field (the MusicBrainz canonical dump has no release year). They never overwrite a complete row.
+- **No search text and no user reference** is stored, only a hash of the search.
+
 ---
 
 ## 5. `intel` schema (music intelligence and ML outputs)
@@ -696,6 +738,7 @@ Every table below is included in `GET /me/export` and is purged on account delet
 | Companion conversations (V2) | 30 days by default. User can delete sooner. | `expire_companion` job |
 | Application logs | 30 days, contain no personal data | Log platform setting |
 | Database backups | 35-day rolling window. Documented in the privacy notice as the maximum lag for deletion. | Provider configuration |
+| Cached song searches | Refreshed after 7 days (1 day when empty). Deleted after 30 days. No user reference. | Deleted when a later search is stored |
 | Temporary analysis audio | Deleted as soon as extraction finishes | Pipeline `finally` block + temp directory sweep |
 
 ---
