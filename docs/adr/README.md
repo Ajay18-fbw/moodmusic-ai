@@ -14,5 +14,6 @@ Each ADR records one significant decision: its context, the decision, the conseq
 | [ADR-008](0008-insights-on-read.md) | Insights computed on read; nothing stored | Accepted |
 | [ADR-009](0009-mlflow-and-manifests.md) | MLflow (local) for experiment tracking and registry; dataset manifests with checksums | Accepted |
 | [ADR-010](0010-no-broker-in-mvp.md) | No message broker in the MVP; scheduler + idempotent jobs | Accepted |
+| [ADR-011](0011-song-reports-musicbrainz-jamendo.md) | Song reports for mainstream music; MusicBrainz for search, Jamendo for training | Accepted |
 
 Template for new ADRs: copy any file, renumber it, and set the status to "Proposed" until it is reviewed.

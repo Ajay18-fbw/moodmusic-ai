@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 0.1 (draft for approval) |
+| **Version** | 0.2 (song reports added 2026-12-22, [ADR-011](docs/adr/0011-song-reports-musicbrainz-jamendo.md)) |
 | **Date** | 2026-12-20 |
 | **Status** | Awaiting product-owner approval. No implementation has started. |
 | **Owner** | Product owner |
@@ -13,7 +13,7 @@
 
 ## 1. Executive summary
 
-MoodMusic AI is a web application for discovering and listening to legally playable music, guided by how the listener feels and what they want from a listening session. A user checks in with a self-reported mood (valence and arousal on a 2-D "Mood Field", plus energy, stress and focus), chooses a goal (focus, relax, energise and so on) and gets recommendations that come with a plain-language reason. Every track shows "music intelligence": tempo, key, loudness, energy and predicted perceived emotion, all computed by our own analysis pipeline. Over time, users can see descriptive patterns between their listening and their self-reported mood, energy, focus and sleep. These are presented as patterns, never as health claims.
+MoodMusic AI is a web application where people search for a song they know, mainstream songs included, and get an honest **song report**: what the song is, how listeners say it feels, and how it fits their own mood history. It also helps them discover and listen to legally playable music, guided by how the listener feels and what they want from a listening session. A user checks in with a self-reported mood (valence and arousal on a 2-D "Mood Field", plus energy, stress and focus), chooses a goal (focus, relax, energise and so on) and gets recommendations that come with a plain-language reason. Every playable track shows "music intelligence": tempo, key, loudness, energy and predicted perceived emotion, all computed by our own analysis pipeline. Over time, users can see descriptive patterns between their listening and their self-reported mood, energy, focus and sleep. These are presented as patterns, never as health claims.
 
 The brief is ambitious: 13 modules. Feasibility research (Section 3 and [DATA_SOURCES.md](DATA_SOURCES.md)) changes it in four material ways:
 
@@ -22,8 +22,9 @@ The brief is ambitious: 13 modules. Feasibility research (Section 3 and [DATA_SO
 3. **Collaborative filtering and learning-to-rank need interaction data that a new product does not have.** Building them for the MVP would mean fake results.
 4. **Wellbeing insights carry ethical and regulatory risk.** Self-reported mood is probably "data concerning health" under GDPR-style laws, and naive before/after comparisons mislead because of regression to the mean.
 
-**Recommendation:** build a polished, reliable MVP around a CC-licensed catalogue, with:
+**Recommendation:** build a polished, reliable MVP with song reports for any song (identified through MusicBrainz) and full playback from a CC-licensed catalogue (Jamendo), with:
 
+- song search and song reports,
 - our own audio analysis and a baseline music-emotion model,
 - a content-based, mood-aware hybrid recommender that explains itself,
 - feedback capture,
@@ -42,9 +43,9 @@ Collaborative filtering, the AI companion, emotional journeys, statistical patte
 
 ### 2.2 Positioning
 
-MoodMusic AI is a **mood-aware discovery companion for independent music** that is transparent about how it works and respectful of privacy.
+MoodMusic AI is a **mood companion for the songs people already love, and for finding new ones**. It is transparent about how it works and respectful of privacy.
 
-It is **not** a replacement for Spotify or Apple Music: there is no mainstream catalogue in the MVP. It is **not** a health or therapy product, and it is **not** a medical device.
+It is **not** a replacement for Spotify or Apple Music: mainstream songs get a report and open in the user's own music app; they do not play inside MoodMusic. It is **not** a health or therapy product, and it is **not** a medical device.
 
 ### 2.3 Product principles
 
@@ -84,6 +85,7 @@ As technical lead I am challenging several assumptions in the brief. The evidenc
 
 ### 4.1 Product goals (MVP)
 
+- **G0:** A user finds a mainstream song they know and reads its report, which never shows invented data.
 - **G1:** A new user plays a recommended track within 3 minutes of signing up.
 - **G2:** Recommendations fit the user's stated goal noticeably better than random or popularity baselines, both on offline mood-fit metrics and on users' "did this fit?" ratings.
 - **G3:** Every recommendation and every track feature is explainable in plain language.
@@ -105,7 +107,7 @@ The product owner wants to understand the algorithms, not just call them.
 
 - **N1:** Diagnosing, treating or monitoring any medical or mental-health condition. No clinical questionnaires (PHQ-9, GAD-7 and similar).
 - **N2:** Inferring a user's emotions from behaviour, biometrics, camera, microphone or text without explicit, validated research consent.
-- **N3:** A mainstream, major-label catalogue in the MVP.
+- **N3:** Playing or analysing the audio of mainstream, major-label songs. They get reports and outbound links only.
 - **N4:** Social features: following, sharing feeds, public profiles.
 - **N5:** Native mobile apps. The web app is responsive, and a PWA may come later.
 - **N6:** An artist upload portal, offline downloads, or monetisation.
@@ -259,7 +261,7 @@ Choose "from tense to calm in 30 minutes". The system plots waypoints on the Moo
 | # | Module | MVP (v1.0) | V2 | Research / experimental |
 |---|---|---|---|---|
 | 1 | Accounts, profiles, preferences, privacy | Email+password, profile, preferences, consents, export, delete (P0); password reset and email verification (P1) | OAuth sign-in, notification preferences | n/a |
-| 2 | Music discovery | Search, artist/album/track pages, genre/tag and mood-region browse, licence and attribution (P0); MusicBrainz enrichment (P1) | Last.fm tag enrichment, editorial collections | n/a |
+| 2 | Song reports and music discovery | **Search any song through MusicBrainz, song report, one-tap mood rating (P0)**; Jamendo search, artist/album/track pages, genre/tag and mood-region browse, licence and attribution (P0); MusicBrainz enrichment (P1) | Last.fm tag enrichment, editorial collections | n/a |
 | 3 | Playback | Jamendo stream + local demo adapters, persistent player, queue, play logging (P0); Media Session (P1) | Embed-based providers, crossfade | n/a |
 | 4 | Mood intelligence (self-report) | Check-in, desired state, history, ephemeral mode (P0); daily sleep/energy/focus log (P1) | Opt-in reminders | Validated research instruments, only with ethics review |
 | 5 | Music intelligence | librosa features, heuristic energy and danceability, predicted valence/arousal, track intelligence page, similar tracks (P0) | Voice/instrument classifiers, acousticness | Learned embeddings, genre classifier |
@@ -343,6 +345,33 @@ Each module states its purpose, its user stories, its requirements and its accep
 - Every playable track in an API response includes `license.code`, `license.url` and `attribution`. A contract test fails if any is missing.
 - Re-running ingestion over the same provider page creates no duplicates and updates only changed fields.
 - A track whose source becomes invalid never appears in recommendations: there is a filter test, and the availability check runs every day.
+
+### 10.2.1 Song reports (main feature)
+
+**Purpose:** search for any song, mainstream included, and get an honest report on it. Decision: [ADR-011](docs/adr/0011-song-reports-musicbrainz-jamendo.md).
+
+**User stories**
+
+- As a listener, I want to search for a song I love, for example by Arijit Singh, and see what kind of mood it carries.
+- As a listener, I want to rate a song's mood in one tap, so that reports get better for everyone.
+
+| ID | Requirement | Pri |
+|---|---|---|
+| FR-REP-01 | Search songs by title and artist through MusicBrainz, with results cached and requests limited to about 1 per second for the whole app. | P0 |
+| FR-REP-02 | Report page with title, artist, album and year, and the source of each fact. | P0 |
+| FR-REP-03 | One-tap song mood rating (happy, sad, calm, energetic), with an optional precise point on the Mood Field. It describes the **song**, and is stored apart from the user's own mood check-ins. | P0 |
+| FR-REP-04 | Listener mood summary with the number of ratings. Below 5 ratings it says "not enough data yet". | P0 |
+| FR-REP-05 | "Open in" links to the user's music app. No audio is played, fetched or analysed for these songs. | P0 |
+| FR-REP-06 | Jamendo tracks also show our own measured features and predicted mood, labelled as such, once analysis is permitted and a model exists. | P1 |
+| FR-REP-07 | "You and this song": with `mood_tracking` consent, the user's own check-ins around this song, worded as a pattern and never as a cause. | P1 |
+| FR-REP-08 | AcousticBrainz tempo, key and mood estimates where they exist, labelled "estimate, may be wrong". Only after the coverage test and an accuracy review. | P2 |
+
+**Acceptance criteria**
+
+- *Given* a song with no ratings and no features, *then* the report shows its facts and "not enough data yet", with no mood value.
+- Every value in a report names its source (MusicBrainz, listeners, our model, AcousticBrainz, your check-ins).
+- *Given* MusicBrainz is slow or unavailable, *then* cached songs still work and the search says what is wrong.
+- Deleting an account removes that user's song ratings from the summaries.
 
 ### 10.3 Playback
 
@@ -686,6 +715,16 @@ The goal is a premium, calm, distinctive dark interface that looks unlike Spotif
 | **Mock data** | Fixtures for automated tests | Test databases only, never production | Factories in `tests/` |
 | **Synthetic data** | Generated data for offline experiments, e.g. simulated users | ML experiment storage only | `synthetic` in dataset name and manifest; never presented as real results |
 
+### 13.3 Two kinds of songs
+
+| | Report songs (mainstream) | Playable tracks (Jamendo, demo) |
+|---|---|---|
+| Identity | MusicBrainz | Provider |
+| Plays inside the app | No, opens elsewhere | Yes |
+| Mood information | Listener ratings | Listener ratings and our model |
+| Used to train the model | No | Through the MTG-Jamendo research dataset, next to DEAM |
+| Recommended | V2, once enough ratings exist | MVP |
+
 ---
 
 ## 14. Success metrics
@@ -727,6 +766,7 @@ At private-beta scale (10–30 testers), online metrics are **directional**: rep
 | R12 | **Dataset licence constraints:** DEAM BY-NC, MTG-Jamendo NC research only, Essentia models NC | High | Medium | Record licences in dataset manifests and model cards, NC models only while non-commercial, retrain on licensed data if commercialising | ML |
 | R13 | **Feedback loops / filter bubbles** | Medium | Medium | MMR diversity, exploration slots, novelty component, coverage monitoring | Tech lead |
 | R14 | **Windows development friction** (Essentia has no Windows Python bindings; audio codecs) | High | Low | WSL2 + Docker dev containers, librosa as primary extractor, ffmpeg documented | Tech lead |
+| R15 | **Thin reports:** most songs have no ratings at first, and Hindi and Punjabi coverage is unmeasured | High | High | One-tap rating, start testers on a shared song list, honest empty states, coverage test in M1 | Product owner |
 
 ---
 
