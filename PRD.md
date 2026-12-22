@@ -766,7 +766,7 @@ At private-beta scale (10–30 testers), online metrics are **directional**: rep
 | R12 | **Dataset licence constraints:** DEAM BY-NC, MTG-Jamendo NC research only, Essentia models NC | High | Medium | Record licences in dataset manifests and model cards, NC models only while non-commercial, retrain on licensed data if commercialising | ML |
 | R13 | **Feedback loops / filter bubbles** | Medium | Medium | MMR diversity, exploration slots, novelty component, coverage monitoring | Tech lead |
 | R14 | **Windows development friction** (Essentia has no Windows Python bindings; audio codecs) | High | Low | WSL2 + Docker dev containers, librosa as primary extractor, ffmpeg documented | Tech lead |
-| R15 | **Thin reports:** most songs have no ratings at first, and Hindi and Punjabi coverage is unmeasured | High | High | One-tap rating, start testers on a shared song list, honest empty states, coverage test in M1 | Product owner |
+| R15 | **Thin reports:** most songs have no ratings at first, and no trustworthy mood estimate exists for mainstream songs (measured in [SPIKE-M1A](docs/experiments/SPIKE-M1A.md)) | High | High | One-tap rating, start testers on a shared song list, honest empty states | Product owner |
 
 ---
 

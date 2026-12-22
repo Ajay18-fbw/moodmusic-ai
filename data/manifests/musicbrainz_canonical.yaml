@@ -1,0 +1,15 @@
+name: musicbrainz_canonical
+version: "20261217-080003"
+source_url: https://data.metabrainz.org/pub/musicbrainz/canonical_data/musicbrainz-canonical-dump-20261217-080003/
+license: "CC0 1.0. MetaBrainz asks commercial users to support them financially (a moral request, not a legal one)."
+commercial_use: true
+citation: "MetaBrainz Foundation. Canonical MusicBrainz data. https://musicbrainz.org/doc/Canonical_MusicBrainz_data"
+downloaded_at: 2026-12-22
+files:
+  # Kept outside the repository (see TECH_STACK.md section 10). The checksum is the one MetaBrainz publishes.
+  - path: raw/musicbrainz/musicbrainz-canonical-dump-20261217-080003.tar.zst
+    sha256: "d73a6b4031ccf9394928fb1cac7a17db88a705e00c94bdd1b160c86f50bcd5ae"
+    bytes: 2379578851
+notes: >-
+  Song metadata for local search (ADR-011): title, artist credit, album, MusicBrainz IDs and a priority score. No release year.
+  New files appear twice a month, and the choice of canonical recording can change between them.

@@ -114,7 +114,7 @@ Spotify is **excluded from the MVP**. A possible V2 adapter would let a user lin
 - **Rate limit:** about **1 request per second per source IP**. Some sources also mention per-user-agent and global caps. Excess requests get HTTP 503.
 - **User-Agent:** must be meaningful (app name, version, contact). Badly behaved clients can be throttled by User-Agent.
 - **Data licence:** core data **CC0**. Supplementary data (annotations, genres, ratings, tags) **CC BY-NC-SA**. Store the source of each field, so NC-licensed tags can be excluded if the product becomes commercial.
-- **Song search (P0, [ADR-011](docs/adr/0011-song-reports-musicbrainz-jamendo.md)):** user searches go through our API, which caches results and shares one limiter across all users. If that is too slow, load the CC0 core data dump locally.
+- **Song search (P0, [ADR-011](docs/adr/0011-song-reports-musicbrainz-jamendo.md)):** on 2026-12-22 the live API answered only 49 of 114 search attempts ([SPIKE-M1A](docs/experiments/SPIKE-M1A.md)), so search should run on a local copy of the [canonical metadata](https://musicbrainz.org/doc/Canonical_MusicBrainz_data) (CC0, 2 GB, twice a month; title, artist and album, but no year). API lookups go through our server, which caches results and shares one limiter across all users.
 - **Design:** an offline enrichment job with a token-bucket limiter (≤ 1 req/s), a response cache, and the User-Agent `MoodMusicAI/<version> ( <project contact URL or address> )`. Contact details come from configuration, never hard-coded.
 - **Cover Art Archive:** images are generally copyrighted by their owners. Prefer the provider's own artwork (Jamendo) for Jamendo tracks. **Not verified further.**
 

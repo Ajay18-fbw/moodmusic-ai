@@ -87,10 +87,10 @@ flowchart LR
 | 0.5 | Done | Contrast, landmark and axe tests; 94 KB gzipped JS (budget 250 KB). |
 | 0.6 | Done | Runs on GitHub Actions; green on `main` since 7b556fd. |
 | 0.7 | Done | [docs/adr](docs/adr/README.md) |
-| 0.8 | Tooling ready, tested on synthetic data | Blocked on the Jamendo client ID. See [SPIKE-M0.md](docs/experiments/SPIKE-M0.md). |
+| 0.8 | Done (2026-12-22) | 98% of 500 popular Jamendo tracks are usable, and playback works. The API is slow. See [SPIKE-M0.md](docs/experiments/SPIKE-M0.md). |
 | 0.9 | Done (2026-12-22), except the by-ear check | Measured on DEAM audio: about 1.4 hours for 5,000 full tracks on 8 processes. |
-| 0.10 | Done (2026-12-21), except the Jamendo ID overlap | DEAM: 1,802 songs, 100% artist coverage, Q2/Q4 under-represented. MTG-Jamendo: 55,609 tracks, 95/41/59 tags. The overlap needs spike A. |
-| 0.11 | Done, one open question | All three sources checked. Jamendo's terms don't mention audio analysis, so the product owner needs to ask them ([SPIKE-M0.md](docs/experiments/SPIKE-M0.md) section D). |
+| 0.10 | Done | DEAM: 1,802 songs, 100% artist coverage, Q2/Q4 under-represented. MTG-Jamendo: 55,609 tracks, 95/41/59 tags; it covers 38% of the popular Jamendo sample. |
+| 0.11 | Done, waiting for an answer | All three sources checked. Jamendo's terms don't mention audio analysis; the product owner asked them on 2026-12-22 ([SPIKE-M0.md](docs/experiments/SPIKE-M0.md) section D). |
 | 0.12 | Done | Split frozen, mean baseline and exploration in [EXP-B1.md](docs/experiments/EXP-B1.md). The exploration is a tested command (`mm-ml r1 explore`) instead of a notebook, so it can be rerun. |
 
 **Exit criteria**
@@ -109,9 +109,9 @@ flowchart LR
 
 **M1a: song reports (needs no Jamendo client ID)**
 
-- Coverage test first: about 50 Hindi, Punjabi and English songs in MusicBrainz and AcousticBrainz.
+- Coverage test: **done 2026-12-22** ([SPIKE-M1A](docs/experiments/SPIKE-M1A.md)). MusicBrainz knows all 51 test songs, but its live search is unreliable. AcousticBrainz covers 23, with moods we should not show.
 - Update DATABASE_SCHEMA.md and API_SPECIFICATION.md for report songs and song mood ratings.
-- MusicBrainz adapter: search, cache, one shared limiter of about 1 request per second, contact in the User-Agent from configuration.
+- Song search on a local copy of MusicBrainz's canonical metadata (prototype tested 2026-12-22: 50 of 51 songs found by title and artist, but title-only ranking and misspellings need work before it is built into the API). A MusicBrainz API adapter fills in details such as the year in the background: cache, one shared limiter of about 1 request per second, contact in the User-Agent from configuration.
 - Report page: facts with sources, "not enough data yet", "Open in" links. Check each linked service's terms.
 - Ratings need accounts, so the one-tap rating ships in M2.
 - **Progress (2026-12-22):** the search and report endpoints and pages are written. Search lives on Discover and Home; reports are at `/songs/{mbid}`. The E2E check in the exit criteria was run by hand against a simulated MusicBrainz and is not in CI yet.
