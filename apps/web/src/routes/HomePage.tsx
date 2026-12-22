@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import { sections } from "../app/sections";
 import { Icon } from "../components/Icon";
 import { MoodField } from "../components/MoodField";
+import { SongSearchForm } from "../features/songs/SongSearchForm";
 
 function greeting(hour: number): string {
   if (hour < 5) return "Good night";
@@ -12,23 +13,24 @@ function greeting(hour: number): string {
 }
 
 export function HomePage({ now = new Date() }: { now?: Date }) {
-  const upcoming = sections.filter((section) => section.path !== "/");
+  const upcoming = sections.filter((section) => !["/", "/discover"].includes(section.path));
 
   return (
     <div className="flex flex-col gap-10">
-      <header className="grid items-center gap-8 md:grid-cols-[1.1fr_1fr]">
+      <header className="grid grid-cols-1 items-center gap-8 md:grid-cols-[1.1fr_1fr]">
         <div className="flex flex-col gap-4">
           <p className="font-mono text-xs tracking-widest text-tide uppercase">{greeting(now.getHours())}</p>
           <h1 className="font-display text-4xl leading-tight font-semibold tracking-tight sm:text-5xl">
             Music for where you are, and where you want to be.
           </h1>
           <p className="max-w-prose text-fg-muted">
-            MoodMusic AI recommends independent, Creative Commons music for the mood you report and the
-            state you are aiming for, and always tells you why it picked each track.
+            Look up a song you know and read an honest report on it: what it is, where each fact comes
+            from, and what nobody knows yet.
           </p>
+          <SongSearchForm />
           <p className="max-w-prose rounded-2xl border border-line bg-surface px-4 py-3 text-sm text-fg-muted">
-            <span className="font-medium text-fg">Under construction.</span> This is milestone M0: the app
-            shell, the API and the data foundations. There is no music, account or recommendation data yet.
+            <span className="font-medium text-fg">Under construction.</span> Song search and reports work now.
+            Playback, accounts and recommendations are still to come.
           </p>
         </div>
         <MoodField />

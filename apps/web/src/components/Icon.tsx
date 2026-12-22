@@ -9,7 +9,9 @@ export type IconName =
   | "library"
   | "insights"
   | "history"
-  | "settings";
+  | "settings"
+  | "search"
+  | "external";
 
 const PATHS: Record<IconName, ReactNode> = {
   home: <path d="M3.5 10.5 12 3.5l8.5 7V20a.5.5 0 0 1-.5.5h-5v-6h-6v6H4a.5.5 0 0 1-.5-.5z" />,
@@ -35,6 +37,13 @@ const PATHS: Record<IconName, ReactNode> = {
       <path d="M12 7.5V12l3 2" />
     </>
   ),
+  search: (
+    <>
+      <circle cx="10.5" cy="10.5" r="6" />
+      <path d="m15 15 5 5" />
+    </>
+  ),
+  external: <path d="M8 16 17 7M9.5 7H17v7.5" />,
   settings: (
     <>
       <path d="M4 7h16M4 12h16M4 17h16" />

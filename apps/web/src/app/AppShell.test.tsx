@@ -1,10 +1,10 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import axe from "axe-core";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { expectNoAxeViolations } from "../test/axe";
 import { AppRoutes } from "./routes";
 
 function renderAt(path: string) {
@@ -16,13 +16,6 @@ function renderAt(path: string) {
       </MemoryRouter>
     </QueryClientProvider>,
   );
-}
-
-async function expectNoAxeViolations(container: HTMLElement) {
-  // Colour contrast cannot be computed in jsdom; tokens.test.ts checks it from the palette instead.
-  const results = await axe.run(container, { rules: { "color-contrast": { enabled: false } } });
-  const summary = results.violations.map((violation) => `${violation.id}: ${violation.help}`);
-  expect(summary).toEqual([]);
 }
 
 afterEach(() => {
@@ -59,10 +52,10 @@ describe("app shell", () => {
     renderAt("/");
 
     const rail = screen.getByRole("navigation", { name: "Sections" });
-    await user.click(within(rail).getByRole("link", { name: "Discover" }));
+    await user.click(within(rail).getByRole("link", { name: "Library" }));
 
-    expect(screen.getByRole("heading", { level: 1, name: "Discover" })).toBeInTheDocument();
-    expect(screen.getByText("Not built yet · arrives in milestone M1")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Library" })).toBeInTheDocument();
+    expect(screen.getByText("Not built yet · arrives in milestone M4")).toBeInTheDocument();
   });
 
   it("shows a not-found page for unknown addresses", () => {

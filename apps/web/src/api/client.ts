@@ -8,6 +8,11 @@ export const API_BASE = "/api/v1";
 
 export type VersionResponse = components["schemas"]["VersionResponse"];
 export type HealthResponse = components["schemas"]["HealthResponse"];
+export type SongSearchResponse = components["schemas"]["SongSearchResponse"];
+export type SongSummary = components["schemas"]["SongSummary"];
+export type SongReportResponse = components["schemas"]["SongReportResponse"];
+export type FactSource = components["schemas"]["FactSource"];
+export type Notice = components["schemas"]["Notice"];
 
 export interface Problem {
   type: string;
@@ -22,12 +27,15 @@ export interface Problem {
 export class ApiError extends Error {
   readonly status: number;
   readonly problem: Problem | null;
+  /** From the `Retry-After` header, when the server sent a number of seconds. */
+  readonly retryAfterSeconds: number | null;
 
-  constructor(status: number, problem: Problem | null) {
+  constructor(status: number, problem: Problem | null, retryAfterSeconds: number | null = null) {
     super(problem?.detail ?? problem?.title ?? `Request failed with status ${status}`);
     this.name = "ApiError";
     this.status = status;
     this.problem = problem;
+    this.retryAfterSeconds = retryAfterSeconds;
   }
 }
 
@@ -51,6 +59,11 @@ async function readProblem(response: Response): Promise<Problem | null> {
   }
 }
 
+function readRetryAfter(response: Response): number | null {
+  const value = response.headers.get("retry-after")?.trim() ?? "";
+  return /^\d+$/.test(value) ? Number(value) : null;
+}
+
 export async function apiGet<T>(path: string, init: RequestInit = {}): Promise<T> {
   const response = await fetch(`${API_BASE}${path}`, {
     ...init,
@@ -58,6 +71,8 @@ export async function apiGet<T>(path: string, init: RequestInit = {}): Promise<T
     credentials: "same-origin",
     headers: { Accept: "application/json", ...init.headers },
   });
-  if (!response.ok) throw new ApiError(response.status, await readProblem(response));
+  if (!response.ok) {
+    throw new ApiError(response.status, await readProblem(response), readRetryAfter(response));
+  }
   return (await response.json()) as T;
 }

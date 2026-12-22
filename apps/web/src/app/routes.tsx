@@ -1,12 +1,14 @@
 import { type RouteObject, useRoutes } from "react-router";
 
+import { SongReportPage } from "../features/songs/SongReportPage";
+import { SongSearchPage } from "../features/songs/SongSearchPage";
 import { HomePage } from "../routes/HomePage";
 import { NotFoundPage } from "../routes/NotFoundPage";
 import { PlannedPage } from "../routes/PlannedPage";
 import { SettingsPage } from "../routes/SettingsPage";
 import { AppShell } from "./AppShell";
 
-const planned = ["/discover", "/check-in", "/for-you", "/library", "/insights", "/history"] as const;
+const planned = ["/check-in", "/for-you", "/library", "/insights", "/history"] as const;
 
 export const routes: RouteObject[] = [
   {
@@ -14,6 +16,8 @@ export const routes: RouteObject[] = [
     element: <AppShell />,
     children: [
       { index: true, element: <HomePage /> },
+      { path: "discover", element: <SongSearchPage /> },
+      { path: "songs/:mbid", element: <SongReportPage /> },
       ...planned.map((path) => ({ path: path.slice(1), element: <PlannedPage path={path} /> })),
       { path: "settings", element: <SettingsPage /> },
       { path: "*", element: <NotFoundPage /> },

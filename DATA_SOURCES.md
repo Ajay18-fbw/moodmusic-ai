@@ -124,6 +124,19 @@ Spotify is **excluded from the MVP**. A possible V2 adapter would let a user lin
 - No published numeric rate limit. Making several calls per second continuously can lead to suspension, and error 29 / HTTP 429 means too many requests.
 - **Decision:** V2 at most, for tags only, non-commercial, with conservative throttling.
 
+### 5.3 "Open in" links on song reports (checked 2026-12-22)
+
+A report links to a **search** on each service, opened only when the user clicks. We call none of their APIs, fetch nothing, embed nothing and use no logos. The page says the links are searches and that we have no connection with the services.
+
+| Service | What its public terms say about this | Decision |
+|---|---|---|
+| YouTube, YouTube Music | The Terms of Service restrict automated access, copying and similar uses of content. We found no rule against linking. | Link |
+| Apple Music | The identity guidelines allow linking mentions of Apple Music to its pages. Write the name in full and do not imply endorsement. | Link |
+| JioSaavn | The Terms (updated 2026-10-07) grant no right to its trademarks. We found no rule against linking. The API policy bans automated access, which we do not do. | Link, name in plain text only |
+| Spotify | The User Guidelines list "linking to" among the uses of the service or its content that are not allowed unless expressly permitted. | **No link** until Spotify's position is clear or the product owner decides otherwise |
+
+The terms were read through a summarising tool, not line by line, and the search addresses are not documented by the services. Re-check both before launch.
+
 ---
 
 ## 6. Pretrained models and tooling
@@ -165,6 +178,7 @@ None of the following has been verified yet. This is a research list.
 - [x] DEAM manual licence section (2026-12-21: official PDF read; BY-NC for non-profit work confirmed)
 - [ ] MusicBrainz rate-limiting page and data licence page
 - [ ] Spotify Developer Policy version and Development Mode limits (only if V2 linking is pursued)
+- [ ] The "Open in" services' terms and search addresses (§5.3)
 - [ ] Each pretrained model's LICENSE file before any use
 
 ---
@@ -192,6 +206,11 @@ None of the following has been verified yet. This is a research list.
 
 - [DEAM dataset page](https://cvml.unige.ch/databases/DEAM/) · [DEAM manual (PDF)](https://cvml.unige.ch/databases/DEAM/manual.pdf)
 - [Aljanaki, Yang & Soleymani (2017), *Developing a benchmark for emotional analysis of music*, PLOS ONE](https://pmc.ncbi.nlm.nih.gov/articles/PMC5345802)
+
+**"Open in" links (2026-12-22)**
+
+- [YouTube Terms of Service](https://www.youtube.com/static?gl=GB&template=terms) · [Apple Music identity guidelines](https://marketing.services.apple/apple-music-identity-guidelines)
+- [JioSaavn Terms](https://www.jiosaavn.com/corporate/terms/) · [JioSaavn API policy](https://www.jiosaavn.com/corporate/api-policy) · [Spotify User Guidelines](https://www.spotify.com/legal/user-guidelines)
 
 **MetaBrainz and Last.fm**
 
