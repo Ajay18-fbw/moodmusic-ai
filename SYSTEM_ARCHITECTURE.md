@@ -146,10 +146,12 @@ All external sources are reached through Python `Protocol`s, defined in `moodmus
 
 ```python
 class CatalogProvider(Protocol):
-    name: str  # "jamendo", "local_files", ...
+    name: str  # "jamendo", "local_file", ...
+    display_name: str  # used in attribution
+    analysis_permitted: bool  # do the provider's terms allow audio analysis?
 
-    def iter_tracks(self, since: datetime | None, page_size: int) -> Iterator[ProviderTrack]: ...
-    def get_track(self, external_id: str) -> ProviderTrack | None: ...
+    def iter_pages(self, *, max_tracks: int) -> AsyncIterator[Sequence[ProviderTrack]]: ...
+    async def get_track(self, external_id: str) -> ProviderTrack | None: ...
 
 
 class PlaybackProvider(Protocol):
@@ -187,7 +189,7 @@ class LLMProvider(Protocol):  # V2 companion
 { "kind": "unavailable", "reason": "source_removed" }
 ```
 
-Each `ProviderTrack` carries normalised licence information (`license_code`, `license_url`, `attribution_text`, `source_page_url`, `commercial_use_allowed`), so licence compliance is enforced during ingestion and not left for later.
+Each `ProviderTrack` carries the licence URL, credit and source page as the provider sent them. The `catalog` module, not the adapter, normalises the licence, builds the attribution text and rejects incomplete tracks. Every provider therefore goes through the same licence rules during ingestion.
 
 ---
 

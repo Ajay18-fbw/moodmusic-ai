@@ -39,6 +39,7 @@ SENSITIVE_KEYS: frozenset[str] = frozenset(
         "api_key",
         "apikey",
         "client_secret",
+        "client_id",
         "database_url",
         "dsn",
         # personal data
@@ -83,6 +84,8 @@ _EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 _BEARER_RE = re.compile(r"(?i)\bbearer\s+[A-Za-z0-9._~+/=-]+")
 _JWT_RE = re.compile(r"\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+")
 _URL_CREDENTIALS_RE = re.compile(r"(?i)\b([a-z][a-z0-9+.-]*://)[^/\s:@]+:[^/\s@]+@")
+# Jamendo takes its client ID as a query parameter, so any logged request URL would contain it.
+_CLIENT_ID_PARAM_RE = re.compile(r"(?i)\b(client_id=)[^&\s\"']+")
 
 
 def is_sensitive_key(key: object) -> bool:
@@ -92,6 +95,7 @@ def is_sensitive_key(key: object) -> bool:
 
 def scrub_text(text: str) -> str:
     text = _URL_CREDENTIALS_RE.sub(rf"\1{REDACTED}@", text)
+    text = _CLIENT_ID_PARAM_RE.sub(rf"\1{REDACTED}", text)
     text = _JWT_RE.sub(REDACTED, text)
     text = _BEARER_RE.sub(f"Bearer {REDACTED}", text)
     return _EMAIL_RE.sub(EMAIL_PLACEHOLDER, text)

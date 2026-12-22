@@ -95,6 +95,18 @@ The API serves `/api/v1/healthz`, `/api/v1/readyz` (database and migration check
 | Web | `pnpm --dir apps/web lint` · `typecheck` · `test` · `build` · `check:bundle` |
 | API contract | After an intended API change: `uv run python -m moodmusic_api.openapi_export apps/api/openapi.json`, then `pnpm --dir apps/web gen:api` |
 
+### Music catalogue
+
+Needs a migrated database and your own Jamendo client ID in `.env`. It stores metadata only, never audio.
+
+| What | Command |
+|---|---|
+| Import the most popular tracks (safe to repeat) | `uv run python -m moodmusic_api.modules.catalog.cli import --max-tracks 500` |
+| Count what removing Jamendo would delete | `uv run python -m moodmusic_api.modules.catalog.cli remove --provider jamendo` |
+| Delete all Jamendo content | the same command with `--yes` |
+
+An import prints its report as JSON and stores it in `catalog.ingestion_runs`. Jamendo can take over a minute to answer.
+
 ### Data and ML tooling (`mm-ml`)
 
 | What | Command |

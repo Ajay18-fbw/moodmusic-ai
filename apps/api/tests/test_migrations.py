@@ -83,10 +83,12 @@ def test_reference_seeds_are_present_and_correct(migrated: str) -> None:
             "FROM catalog.licenses",
         )
     }
-    assert len(licenses) == 13
+    assert len(licenses) == 31
     assert licenses["CC0-1.0"] == (True, False, False, False)
     assert licenses["CC-BY-NC-SA-3.0"] == (False, True, True, False)
     assert licenses["CC-BY-ND-4.0"] == (True, True, False, True)
+    assert licenses["CC-BY-NC-SA-2.0"] == (False, True, True, False)
+    assert licenses["CC-BY-NC-ND-1.0"] == (False, True, False, True)
 
     config = _query(
         migrated, "SELECT config FROM reco.algorithm_versions WHERE version = 'hybrid-1.0.0'"

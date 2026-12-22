@@ -122,6 +122,7 @@ flowchart LR
 - Search (FTS + trigram) and browse endpoints. Track, artist and album endpoints. `GET /tracks/{id}/playback`.
 - Web: Discover (search and browse), track/artist/album pages, **persistent player + queue + attribution**, keyboard shortcuts, failure auto-advance.
 - Scheduler container plus the daily source-availability job.
+- **Progress (2026-12-22):** the first slice is written: the `catalog` schema (without `track_search`), the Jamendo `CatalogProvider`, the import with run reports, and provider removal. Tested on synthetic responses only; no live import has been run. Next: MTG-Jamendo tags, the demo catalogue, search and playback.
 - *Until M2 lands, catalogue endpoints run behind a local-only development flag. Production always requires auth.*
 
 **Exit:** E2E search → report for a mainstream song, with no invented values and a working MusicBrainz-down state. E2E search → play on the seeded catalogue. Attribution contract tests pass. Search p95 under 300 ms. Forced source error auto-advances. axe passes on the player.
