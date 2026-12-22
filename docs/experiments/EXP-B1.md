@@ -149,12 +149,11 @@ SVR, out-of-fold predictions of the first repeat. CCC inside a narrow group is a
 ## 8. Limits of these results
 
 - They are development-set estimates. The model was picked because it scored best here, so its score is slightly optimistic. The test set has not been used.
-- The result files name commit 9d46063, but the training code was not committed when they were made. From now on every result also records a digest of the code. Ridge and SVR should be rerun from the commit that contains this code, and must give the same numbers.
+- The first result files name commit 9d46063, but the training code was not committed when they were made. Ridge and SVR were rerun from commit 62cbef4, which contains it: every fold score is identical. The other three models have not been rerun. Results now also record a digest of the code.
 - Search budgets were small for the slow models (8 candidates for random forest, 12 for gradient boosting).
 
 ## 9. Next steps
 
-1. Rerun Ridge and SVR from the committed code.
-2. Look for valence features that hold on full songs, before M3 shows a predicted valence for any catalogue track. EXP-B7 (windowing) and EXP-B5 (pretrained embeddings) are the planned routes.
-3. Feature set F2 (DEAM's own openSMILE features, `features.zip`, 574 MB; needs the product owner's approval), to finish the comparison.
-4. EXP-B2 (weighting by rater agreement) and EXP-B3 (quadrants), then the single test-set run.
+1. Look for valence features that hold on full songs, before M3 shows a predicted valence for any catalogue track. EXP-B7 (windowing) and EXP-B5 (pretrained embeddings) are the planned routes.
+2. Feature set F2 (DEAM's own openSMILE features, `features.zip`, 574 MB; needs the product owner's approval), to finish the comparison.
+3. EXP-B2 (weighting by rater agreement) and EXP-B3 (quadrants), then the single test-set run.
