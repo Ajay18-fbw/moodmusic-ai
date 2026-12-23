@@ -30,7 +30,8 @@ USER_AGENT = "song-listens/0.1"
 BATCH = 1000  # the most the API accepts
 WORKERS = 4
 MIN_INTERVAL_SECONDS = 0.4  # the published limit is 30 requests per 10 seconds
-MAX_ATTEMPTS = 8
+MAX_REFUSALS = 8  # "busy" answers in a row; each wait is twice as long
+MAX_LOST_CONNECTIONS = 40  # about half of the connections failed on 2026-12-23
 MAX_SONGS = 3_000_000
 
 Kind = Literal["artist", "recording"]
@@ -66,25 +67,30 @@ class ListenBrainz:
 
     def counts(self, kind: Kind, mbids: list[str]) -> dict[str, int]:
         """Listens per ID; 0 when ListenBrainz has none."""
+        refusals = lost_connections = 0
         problem = ""
-        for attempt in range(MAX_ATTEMPTS):
+        while refusals < MAX_REFUSALS and lost_connections < MAX_LOST_CONNECTIONS:
             self._wait_for_turn()
             try:
                 response = self._client.post(f"{API}/{kind}", json={f"{kind}_mbids": mbids})
             except httpx.TransportError as exc:
                 problem = type(exc).__name__
-                self._sleep(2**attempt)
+                lost_connections += 1
+                self._sleep(1)
                 continue
             if response.status_code == 429 or response.status_code >= 500:
                 problem = f"HTTP {response.status_code}"
-                self._sleep(max(2**attempt, _seconds(response.headers.get("X-RateLimit-Reset-In"))))
+                refusals += 1
+                self._sleep(
+                    max(2**refusals, _seconds(response.headers.get("X-RateLimit-Reset-In")))
+                )
                 continue
             response.raise_for_status()
             listens = {
                 row[f"{kind}_mbid"]: int(row["total_listen_count"] or 0) for row in response.json()
             }
             return {mbid: listens.get(mbid, 0) for mbid in mbids}
-        raise RuntimeError(f"ListenBrainz did not answer after {MAX_ATTEMPTS} attempts: {problem}")
+        raise RuntimeError(f"ListenBrainz did not answer: {problem}")
 
     def _wait_for_turn(self) -> None:
         with self._lock:

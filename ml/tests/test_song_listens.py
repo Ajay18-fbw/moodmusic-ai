@@ -85,6 +85,9 @@ def test_waits_and_tries_again() -> None:
     assert source.counts("artist", [STAR, UNHEARD]) == {STAR: 1000, UNHEARD: 0}
     assert 9 in slept
 
+    server.failures = [httpx.ConnectError("wrong certificate") for _ in range(20)]
+    assert source.counts("artist", [STAR]) == {STAR: 1000}
+
     server.failures = [httpx.Response(503) for _ in range(50)]
     with pytest.raises(RuntimeError, match="HTTP 503"):
         source.counts("artist", [STAR])
