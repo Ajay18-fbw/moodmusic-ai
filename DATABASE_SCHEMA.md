@@ -146,7 +146,7 @@ ORDER BY user_id, purpose, created_at DESC;
 
 ## 4. `catalog` schema
 
-Created in migration `0003_catalog` (licences in `0001_baseline`), except `track_search`, which arrives with the search endpoints. Constraint names and indexes on foreign keys are in the migration.
+Created in migration `0003_catalog` (licences in `0001_baseline`), except `track_search` and its two functions, which are in `0004_track_search`. Constraint names and indexes on foreign keys are in the migration.
 
 ```sql
 CREATE TABLE catalog.licenses (
@@ -272,10 +272,10 @@ CREATE TABLE catalog.track_sources (
 );
 CREATE INDEX track_sources_active_idx ON catalog.track_sources (track_id) WHERE status = 'active';
 
--- Denormalised search document (maintained by ingestion; joins across artists/tags)
+-- Denormalised search document, written only by catalog.refresh_track_search()
 CREATE TABLE catalog.track_search (
   track_id     uuid PRIMARY KEY REFERENCES catalog.tracks(id) ON DELETE CASCADE,
-  document     tsvector NOT NULL,                     -- weighted: title A, artists B, album C, tags D
+  document     tsvector NOT NULL,                     -- weighted: title A, artists B, album C, genres and tags D
   title_artist text NOT NULL                          -- for trigram fuzzy match
 );
 CREATE INDEX track_search_fts  ON catalog.track_search USING gin (document);
@@ -291,6 +291,12 @@ CREATE TABLE catalog.ingestion_runs (
   stats        jsonb NOT NULL DEFAULT '{}'           -- see "Import and removal" below
 );
 ```
+
+**Search**
+
+- `catalog.fold_text(text)` lower-cases and strips accents, so "Beyoncé" and "beyonce" match. It is applied to the stored text and to the search text. It needs a **UTF8** database.
+- `catalog.refresh_track_search(uuid[])` builds the rows. The import calls it for new and changed tracks, and for all tracks of a renamed artist or album. The migration fills it for tracks that are already there.
+- The text search configuration is `simple`, because titles come in many languages. Words match by prefix. Trigram similarity catches misspellings.
 
 **Import and removal**
 

@@ -194,9 +194,34 @@ class CatalogRepository:
         changed |= await self._upsert_source(track_id, track)
         changed |= await self._set_genres(track_id, track.genres)
         changed |= await self._set_tags(track_id, track)
+        if changed or created:
+            await self._refresh_search(
+                track_id,
+                # A new name also appears in the documents of the artist's or album's other tracks.
+                artist_id if artist_changed else None,
+                album_id if album_changed else None,
+            )
         if created:
             return "created"
         return "updated" if changed else "unchanged"
+
+    async def _refresh_search(
+        self, track_id: uuid.UUID, artist_id: uuid.UUID | None, album_id: uuid.UUID | None
+    ) -> None:
+        await self._execute(
+            """
+            SELECT catalog.refresh_track_search(ARRAY(
+              SELECT CAST(:track_id AS uuid)
+              UNION
+              SELECT track_id FROM catalog.track_artists WHERE artist_id = CAST(:artist_id AS uuid)
+              UNION
+              SELECT id FROM catalog.tracks WHERE album_id = CAST(:album_id AS uuid)
+            ))
+            """,
+            track_id=track_id,
+            artist_id=artist_id,
+            album_id=album_id,
+        )
 
     async def _set_primary_artist(self, track_id: uuid.UUID, artist_id: uuid.UUID) -> bool:
         removed = await self._changed(

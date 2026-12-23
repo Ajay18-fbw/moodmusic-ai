@@ -39,6 +39,23 @@ class ProviderTrack:
     other_tags: tuple[str, ...] = ()
 
 
+@dataclass(frozen=True, slots=True)
+class PlayableStream:
+    """Where the browser can play a track right now. Never stored: it can expire."""
+
+    url: str
+    mime: str
+
+
+class PlaybackProvider(Protocol):
+    @property
+    def name(self) -> str: ...
+
+    async def resolve(self, external_ref: str) -> PlayableStream | None:
+        """None when the provider no longer offers the track. Raises ProviderError if it is down."""
+        ...
+
+
 class CatalogProvider(Protocol):
     @property
     def name(self) -> str:

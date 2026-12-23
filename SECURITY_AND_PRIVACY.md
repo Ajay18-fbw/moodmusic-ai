@@ -198,7 +198,7 @@ The retention schedule is in [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md) §10, and 
 
 | Party | Data shared | Purpose | Notes |
 |---|---|---|---|
-| **Jamendo** (stream host) | The user's **IP address and the requested audio file**, because the browser streams directly from the provider | Playback | **Disclosed in the privacy notice.** The CSP restricts media hosts. Proxying streams through our servers was considered; it adds bandwidth cost and possible terms issues and is not planned. |
+| **Jamendo** (stream and image hosts) | The user's **IP address and the requested audio file or cover image**, because the browser loads both directly from the provider. Covers load as soon as a list of tracks is shown, before anything is played. No referrer is sent for images | Playback, cover images | **Disclosed in the privacy notice.** The CSP restricts media and image hosts (`*.jamendo.com` for both). Proxying streams through our servers was considered; it adds bandwidth cost and possible terms issues and is not planned. |
 | **"Open in" services** (YouTube, YouTube Music, Apple Music, JioSaavn) | The song title and artist in the link, and what any visit reveals (IP address, browser) | Opening a song in the user's own app | Only when the user clicks. No referrer is sent and nothing is loaded from them beforehand |
 | Hosting, database and object-storage providers | All stored data (encrypted at rest) | Infrastructure | Data processing agreements; region chosen per PRD Q3 |
 | Email provider (P1) | Email address, message content (reset links) | Transactional email | DPA; no marketing use |
