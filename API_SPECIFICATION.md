@@ -548,6 +548,7 @@ With too little data: `"trends_available": false`, and a card with `"code": "nee
 - **`album`** is the earliest official album or EP. Compilations and DJ mixes do not count. A song released only as a single has no album.
 - **`mbid`** can differ from the requested one when MusicBrainz merged two recordings.
 - **`freshness`** is `live`, `cached` (searches 7 days, songs 30 days) or `stale`.
+- **Local search file:** when the server has one (`MM_SONG_INDEX`), searches use it instead of MusicBrainz. Results are ranked by popularity and forgive misspellings. `retrieved_at` is then the date of the file's data, and `album`, `first_release_year` and `artists` are empty in search results; the report fills them in.
 - **When MusicBrainz is down:** stored data is returned as `stale` with a `notice` (`code: "provider_unavailable"`). With nothing stored, the answer is `503 provider-unavailable` with `provider: "musicbrainz"`, `reason` (`busy`, `unavailable` or `not_configured`) and usually `Retry-After`.
 
 ---

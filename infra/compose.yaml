@@ -53,6 +53,7 @@ services:
       - --reload
       - --reload-dir=/app/apps/api/src
       - --reload-dir=/app/packages/moodmusic_core/src
+      - --reload-dir=/app/packages/moodmusic_song_index/src
     environment: *api-env
     ports:
       - "127.0.0.1:8000:8000"
@@ -60,6 +61,7 @@ services:
       - ../apps/api/src:/app/apps/api/src:ro
       - ../apps/api/migrations:/app/apps/api/migrations:ro
       - ../packages/moodmusic_core/src:/app/packages/moodmusic_core/src:ro
+      - ../packages/moodmusic_song_index/src:/app/packages/moodmusic_song_index/src:ro
     depends_on:
       migrate:
         condition: service_completed_successfully

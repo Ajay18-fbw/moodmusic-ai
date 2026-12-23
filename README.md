@@ -50,6 +50,7 @@ What it is **not**: a medical or therapy product, a streaming service for mainst
 apps/web            React + TypeScript + Vite + Tailwind SPA
 apps/api            FastAPI modular monolith (+ Alembic migrations)
 packages/moodmusic_core   Pure scoring / metrics / insights logic shared by API and ML
+packages/moodmusic_song_index  Local song search file: built by ML, read by the API
 ml/                 Feature extraction, emotion models, recsys experiments, pipelines (Typer CLIs)
 data/manifests/     Dataset manifests with licences + checksums (raw data is git-ignored)
 infra/              Docker Compose and Dockerfiles
@@ -95,6 +96,17 @@ The API serves `/api/v1/healthz`, `/api/v1/readyz` (database and migration check
 | Web | `pnpm --dir apps/web lint` · `typecheck` · `test` · `build` · `check:bundle` |
 | API contract | After an intended API change: `uv run python -m moodmusic_api.openapi_export apps/api/openapi.json`, then `pnpm --dir apps/web gen:api` |
 
+### Local song search (optional)
+
+Without it, every new search asks MusicBrainz's live service, which is slow and often busy. With it, searches are answered from a file on your computer, rank popular songs first and forgive misspellings. A report still asks MusicBrainz once per song, for the year and album.
+
+1. Download and extract the newest [canonical dump](https://data.metabrainz.org/pub/musicbrainz/canonical_data/) (about 2.4 GB, CC0). Keep it, and the files below, outside the repository.
+2. Fetch listen counts from ListenBrainz (CC0). This takes one to two hours and continues where it stopped: `uv run mm-ml spike song-listens <canonical_musicbrainz_data.csv> <canonical_recording_redirect.csv> <listens.csv>`
+3. Build the search file: `uv run mm-ml spike song-index <canonical_musicbrainz_data.csv> <songs.db> --source-date <date of the dump> --listens <listens.csv>`
+4. Set `MM_SONG_INDEX` in `.env` to the path of `songs.db` and restart the API. The Docker Compose stack does not mount the file, so run the API natively for this.
+
+Songs released after the dump are not found. MusicBrainz publishes a new dump twice a month; repeat the steps to update.
+
 ### Music catalogue
 
 Needs a migrated database and your own Jamendo client ID in `.env`. It stores metadata only, never audio.
@@ -117,7 +129,7 @@ An import prints its report as JSON and stores it in `catalog.ingestion_runs`. J
 | Spike B, analysis throughput | `uv run mm-ml spike analyse <folder of permitted audio>` |
 | Spike C, DEAM / MTG-Jamendo checks | `uv run mm-ml spike datasets --deam-dir ... --mtg-dir ...` |
 | M1a: song coverage in MusicBrainz and AcousticBrainz | `uv run mm-ml spike coverage` |
-| M1a: local song search on the MusicBrainz canonical dump | `uv run mm-ml spike song-index <canonical_musicbrainz_data.csv> <songs.db>` · `uv run mm-ml spike song-search <songs.db>` |
+| M1a: measure the [local song search](#local-song-search-optional) | `uv run mm-ml spike song-search <songs.db>` |
 | R1: freeze the DEAM test split, mean baseline | `uv run mm-ml r1 split --deam-dir ...` · `uv run mm-ml r1 baseline-mean --deam-dir ...` |
 | R1: extract features, train, compare | `uv run mm-ml r1 features <audio folder>` · `uv run mm-ml r1 train --deam-dir ... --model svr` · `uv run mm-ml r1 compare` |
 

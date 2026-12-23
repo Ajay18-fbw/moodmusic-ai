@@ -354,6 +354,7 @@ moodmusic/
 ├── packages/
 │   └── moodmusic_core/               # PURE domain logic shared by API + ML evaluation
 │       └── src/moodmusic_core/{mood,scoring,rerank,explain,insights,journey,metrics}/
+│   └── moodmusic_song_index/         # local song search file: built by ml, read by the API
 ├── ml/
 │   ├── src/moodmusic_ml/{features,emotion,embeddings,recsys,datasets,eval,registry}/
 │   ├── pipelines/                    # Typer CLIs: ingest, analyse, embed, infer, train, evaluate

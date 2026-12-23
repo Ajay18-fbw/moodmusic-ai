@@ -96,6 +96,7 @@ Spotify is **excluded from the MVP**. A possible V2 adapter would let a user lin
 ### 4.3 ListenBrainz and AcousticBrainz (MetaBrainz)
 
 - **ListenBrainz listens dumps: CC0.** Full dumps are produced twice a month, with frequent incrementals (sources disagree on daily vs twice-weekly). Listens are mapped to MusicBrainz IDs by the project's mapper. The Labs API endpoints for MBID mapping were removed, so use the dumps.
+  - **Song search ranking:** the [popularity API](https://listenbrainz.readthedocs.io/en/latest/users/api/popularity.html) gives total listens per recording (1,000 IDs per request, 30 requests per 10 seconds, no token). There is no ready-made download of these counts, so `mm-ml spike song-listens` asks only for songs of the most played artists. Checked 2026-12-23.
 - **AcousticBrainz: CC0** JSON dumps of low- and high-level features, dated 2022-07-06, covering about 29.5M submissions. The project stopped collecting data and planned to shut down in 2023, because MetaBrainz no longer wanted to present its data as an accurate representation of the music.
   - **Use only for research** (e.g. joining ListenBrainz listens to content features for offline CF vs content experiments, R4), with that caveat stated.
 
