@@ -226,7 +226,7 @@ def spike_song_listens(
     output: Path,
     max_songs: Annotated[
         int, typer.Option(help="Ask for the songs of the most played artists, up to this many.")
-    ] = 3_000_000,
+    ] = 1_000_000,
 ) -> None:
     """Fetch listen counts from ListenBrainz for `song-index`. Continues where it stopped."""
     from moodmusic_ml.spikes.song_listens import ListenBrainz, collect

@@ -32,7 +32,7 @@ WORKERS = 4
 MIN_INTERVAL_SECONDS = 0.4  # the published limit is 30 requests per 10 seconds
 MAX_REFUSALS = 8  # "busy" answers in a row; each wait is twice as long
 MAX_LOST_CONNECTIONS = 40  # about half of the connections failed on 2026-12-23
-MAX_SONGS = 3_000_000
+MAX_SONGS = 1_000_000
 
 Kind = Literal["artist", "recording"]
 _MBID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
