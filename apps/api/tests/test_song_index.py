@@ -28,7 +28,7 @@ def song_index(tmp_path: Path) -> Path:
         SourceSong(2, TUM_HI_HO, "Tum Hi Ho", "Arijit Singh"),
     ]
     database = tmp_path / "songs.db"
-    build(songs, database, source_date=date(2026, 12, 17), listeners=[(TUM_HI_HO, 5000)])
+    build(songs, database, source_date=date(2026, 12, 17), listens=[(TUM_HI_HO, 5000)])
     return database
 
 

@@ -194,14 +194,14 @@ def spike_song_index(
     canonical_csv: Path,
     database: Path,
     source_date: Annotated[datetime, typer.Option(formats=["%Y-%m-%d"], help="Date of the dump.")],
-    listeners: Annotated[
-        Path | None, typer.Option(help="CSV with recording_mbid and listeners, for ranking.")
+    listens: Annotated[
+        Path | None, typer.Option(help="CSV with recording_mbid and listens, for ranking.")
     ] = None,
 ) -> None:
     """Build the local search file from MusicBrainz's canonical_musicbrainz_data.csv."""
     import time
 
-    from moodmusic_ml.spikes.song_index import read_canonical, read_listeners
+    from moodmusic_ml.spikes.song_index import read_canonical, read_listens
     from moodmusic_song_index import build
 
     started = time.perf_counter()
@@ -209,13 +209,42 @@ def spike_song_index(
         read_canonical(canonical_csv),
         database,
         source_date=source_date.date(),
-        listeners=read_listeners(listeners) if listeners else (),
+        listens=read_listens(listens) if listens else (),
     )
     minutes = (time.perf_counter() - started) / 60
     size = database.stat().st_size / 1e9
     typer.echo(
-        f"{report.songs:,} songs ({report.with_listeners:,} with listeners), "
+        f"{report.songs:,} songs ({report.with_listens:,} with listens), "
         f"{report.vocabulary:,} words for spelling, {size:.1f} GB, {minutes:.1f} minutes: {database}"
+    )
+
+
+@spike_app.command("song-listens")
+def spike_song_listens(
+    canonical_csv: Path,
+    redirects_csv: Path,
+    output: Path,
+    max_songs: Annotated[
+        int, typer.Option(help="Ask for the songs of the most played artists, up to this many.")
+    ] = 3_000_000,
+) -> None:
+    """Fetch listen counts from ListenBrainz for `song-index`. Continues where it stopped."""
+    from moodmusic_ml.spikes.song_listens import ListenBrainz, collect
+
+    source = ListenBrainz()
+    try:
+        report = collect(
+            canonical_csv,
+            redirects_csv,
+            output,
+            source=source,
+            max_songs=max_songs,
+            progress=typer.echo,
+        )
+    finally:
+        source.close()
+    typer.echo(
+        f"{report.songs_with_listens:,} of {report.songs_asked:,} songs have listens: {output}"
     )
 
 

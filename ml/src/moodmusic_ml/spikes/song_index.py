@@ -29,11 +29,11 @@ def read_canonical(path: Path) -> Iterator[SourceSong]:
             )
 
 
-def read_listeners(path: Path) -> Iterator[tuple[str, int]]:
-    """(recording MBID, listeners) from a CSV file with those columns."""
+def read_listens(path: Path) -> Iterator[tuple[str, int]]:
+    """(recording MBID, listens) from a CSV file with those columns."""
     with path.open(encoding="utf-8", newline="") as handle:
         for row in csv.DictReader(handle):
-            yield row["recording_mbid"], int(row["listeners"])
+            yield row["recording_mbid"], int(row["listens"])
 
 
 def position(song: Song, hits: Sequence[Hit]) -> int | None:

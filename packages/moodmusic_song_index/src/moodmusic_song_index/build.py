@@ -27,7 +27,7 @@ class SourceSong(NamedTuple):
 @dataclass(frozen=True, slots=True)
 class BuildReport:
     songs: int
-    with_listeners: int
+    with_listens: int
     vocabulary: int
 
 
@@ -36,12 +36,12 @@ def build(
     database: Path,
     *,
     source_date: date,
-    listeners: Iterable[tuple[str, int]] = (),
+    listens: Iterable[tuple[str, int]] = (),
     vocabulary_songs: int = VOCABULARY_SONGS,
 ) -> BuildReport:
     """Songs are numbered from the most to the least popular, so the first matches are the best.
 
-    `listeners` holds (recording MBID, number of people who listened to it).
+    `listens` holds (recording MBID, how often it was listened to).
     """
     database.parent.mkdir(parents=True, exist_ok=True)
     partial = database.with_suffix(".partial")
@@ -54,20 +54,20 @@ def build(
             PRAGMA synchronous = OFF;
             PRAGMA cache_size = -500000;
             CREATE TABLE incoming (score INTEGER, mbid TEXT, title TEXT, artist TEXT);
-            CREATE TABLE popularity (mbid TEXT PRIMARY KEY, listeners INTEGER) WITHOUT ROWID;
+            CREATE TABLE popularity (mbid TEXT PRIMARY KEY, listens INTEGER) WITHOUT ROWID;
             CREATE TABLE about (name TEXT PRIMARY KEY, value TEXT) WITHOUT ROWID;
             CREATE TABLE songs (
-              id INTEGER PRIMARY KEY, mbid TEXT, title TEXT, artist TEXT, listeners INTEGER
+              id INTEGER PRIMARY KEY, mbid TEXT, title TEXT, artist TEXT, listens INTEGER
             );
             CREATE VIRTUAL TABLE song_words
               USING fts5(text, content='', detail=none, prefix='2 3');
             """
         )
         connection.executemany("INSERT INTO incoming VALUES (?, ?, ?, ?)", songs)
-        connection.executemany("INSERT OR REPLACE INTO popularity VALUES (?, ?)", listeners)
+        connection.executemany("INSERT OR REPLACE INTO popularity VALUES (?, ?)", listens)
         connection.execute(
-            "INSERT INTO songs (mbid, title, artist, listeners) "
-            "SELECT mbid, title, artist, coalesce(listeners, 0) AS heard "
+            "INSERT INTO songs (mbid, title, artist, listens) "
+            "SELECT mbid, title, artist, coalesce(listens, 0) AS heard "
             "FROM incoming LEFT JOIN popularity USING (mbid) ORDER BY heard DESC, score, mbid"
         )
         connection.executescript("DROP TABLE incoming; DROP TABLE popularity;")
@@ -84,7 +84,7 @@ def build(
         )
         connection.commit()
         count, heard = connection.execute(
-            "SELECT count(*), count(nullif(listeners, 0)) FROM songs"
+            "SELECT count(*), count(nullif(listens, 0)) FROM songs"
         ).fetchone()
     finally:
         connection.close()

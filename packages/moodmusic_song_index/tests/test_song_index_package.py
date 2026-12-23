@@ -22,7 +22,7 @@ SONGS = [
     SourceSong(11, "same-beef", "Same Beef", "Bohemia feat. Sidhu Moose Wala"),
     SourceSong(12, "jazzy", "Dil Luteya", "Jazzy B"),
 ]
-LISTENERS = {
+LISTENS = {
     "kun": 900,
     "tum": 5000,
     "tum-remix": 300,
@@ -38,10 +38,8 @@ LISTENERS = {
 @pytest.fixture(scope="module")
 def index(tmp_path_factory: pytest.TempPathFactory) -> Iterator[SongIndex]:
     database = tmp_path_factory.mktemp("index") / "new" / "songs.db"
-    report = build(
-        iter(SONGS), database, source_date=date(2026, 12, 17), listeners=LISTENERS.items()
-    )
-    assert (report.songs, report.with_listeners) == (len(SONGS), len(LISTENERS))
+    report = build(iter(SONGS), database, source_date=date(2026, 12, 17), listens=LISTENS.items())
+    assert (report.songs, report.with_listens) == (len(SONGS), len(LISTENS))
     assert not database.with_suffix(".partial").exists()
     opened = SongIndex(database)
     yield opened

@@ -1,4 +1,4 @@
-"""Search the file: exact words first, then likely spellings, ranked by how many people listen."""
+"""Search the file: exact words first, then likely spellings, ranked by how often people listen."""
 
 from __future__ import annotations
 
@@ -30,7 +30,7 @@ MAX_TYPED_WORDS = 16
 SPELLING_SECONDS = 1.0
 """Correcting spellings stops after this time; what was found by then is returned."""
 
-# Ranking points. One point equals twice as many listeners.
+# Ranking points. One point equals twice as many listens.
 EXTRA_WORD = 2.0  # a title word nobody typed: another song, or a longer title
 EXTRA_NOTE = 1.0  # a note in brackets or after a dash: a remix, a live version, a film
 UNFINISHED_WORD = 0.5
@@ -47,7 +47,7 @@ class Hit:
     mbid: str
     title: str
     artist: str
-    listeners: int
+    listens: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -111,7 +111,7 @@ class SongIndex:
         self, typed: Sequence[_Typed], cost: float, ranked: dict[str, tuple[float, int, Hit]]
     ) -> None:
         rows = self._connection.execute(
-            "SELECT id, mbid, title, artist, listeners FROM songs WHERE id IN "
+            "SELECT id, mbid, title, artist, listens FROM songs WHERE id IN "
             "(SELECT rowid FROM song_words WHERE song_words MATCH ? ORDER BY rowid LIMIT ?)",
             (" AND ".join(word.expression() for word in typed), CANDIDATES),
         )
@@ -199,7 +199,7 @@ def _points(hit: Hit, typed: Sequence[_Typed]) -> float:
     def was_typed(word: str) -> bool:
         return any(reading.cost(word) is not None for reading in typed)
 
-    points = math.log2(1 + hit.listeners)
+    points = math.log2(1 + hit.listens)
     points -= EXTRA_WORD * sum(not was_typed(word) for word in title_words)
     if not all(map(was_typed, note_words)):
         points -= EXTRA_NOTE
