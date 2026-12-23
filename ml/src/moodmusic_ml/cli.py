@@ -224,9 +224,13 @@ def spike_song_listens(
     canonical_csv: Path,
     redirects_csv: Path,
     output: Path,
-    max_songs: Annotated[
-        int, typer.Option(help="Ask for the songs of the most played artists, up to this many.")
-    ] = 1_000_000,
+    min_listens: Annotated[
+        int, typer.Option(help="Ask for songs of artists with at least this many listens.")
+    ] = 1_000,
+    cap: Annotated[int, typer.Option(help="Most songs to ask for per artist.")] = 2_000,
+    dry_run: Annotated[
+        bool, typer.Option(help="Only say how many songs would be asked for.")
+    ] = False,
 ) -> None:
     """Fetch listen counts from ListenBrainz for `song-index`. Continues where it stopped."""
     from moodmusic_ml.spikes.song_listens import ListenBrainz, collect
@@ -238,11 +242,15 @@ def spike_song_listens(
             redirects_csv,
             output,
             source=source,
-            max_songs=max_songs,
+            min_listens=min_listens,
+            cap=cap,
+            dry_run=dry_run,
             progress=typer.echo,
         )
     finally:
         source.close()
+    if report is None:
+        return
     typer.echo(
         f"{report.songs_with_listens:,} of {report.songs_asked:,} songs have listens, "
         f"{report.songs_estimated:,} others have an estimate: {output}"

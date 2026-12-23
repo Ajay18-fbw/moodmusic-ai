@@ -1,12 +1,13 @@
 import json
 from pathlib import Path
+from typing import Any
 
 import httpx
 import pytest
 
 from moodmusic_ml.spikes import song_listens
 from moodmusic_ml.spikes.song_index import read_listens
-from moodmusic_ml.spikes.song_listens import ListenBrainz, collect
+from moodmusic_ml.spikes.song_listens import ListenBrainz, ListensReport, collect
 
 
 def mbid(number: int) -> str:
@@ -54,32 +55,50 @@ def files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, Path, 
     return canonical, redirects, tmp_path / "listens.csv"
 
 
+def run(
+    files: tuple[Path, Path, Path], server: FakeListenBrainz, **options: Any
+) -> ListensReport | None:
+    source = ListenBrainz(transport=httpx.MockTransport(server), sleep=lambda _: None)
+    return collect(*files, source=source, progress=lambda _: None, **options)
+
+
 def test_collects_played_artists_and_adds_up_recordings(files: tuple[Path, Path, Path]) -> None:
     server = FakeListenBrainz()
-    source = ListenBrainz(transport=httpx.MockTransport(server), sleep=lambda _: None)
-    report = collect(*files, source=source, progress=lambda _: None)
+    assert run(files, server, min_listens=1) == ListensReport(
+        artists=3, songs_asked=3, songs_with_listens=3, songs_estimated=0
+    )
     assert dict(read_listens(files[2])) == {HIT: 907, DUET: 30, SMALL_SONG: 5}
-    assert (report.artists, report.songs_asked, report.songs_with_listens) == (3, 3, 3)
     assert UNHEARD_SONG not in server.asked
 
     server.asked.clear()
-    collect(*files, source=source, progress=lambda _: None)
+    run(files, server, min_listens=1)
     assert server.asked == []  # everything was stored
 
 
-def test_stops_at_the_song_limit(files: tuple[Path, Path, Path]) -> None:
-    source = ListenBrainz(transport=httpx.MockTransport(FakeListenBrainz()), sleep=lambda _: None)
-    report = collect(*files, source=source, max_songs=2, progress=lambda _: None)
-    # The small artist has 5 listens for 2 songs, so the song that was not asked for gets 2.
+def test_other_songs_get_an_estimate(files: tuple[Path, Path, Path]) -> None:
+    server = FakeListenBrainz()
+    report = run(files, server, min_listens=1000)
+    # The small artist has 5 listens for 2 songs.
     assert dict(read_listens(files[2])) == {HIT: 907, DUET: 30, SMALL_SONG: 2}
-    assert (report.least_played_artist, report.songs_estimated) == (1000, 1)
+    assert report is not None
+    assert report.songs_estimated == 1
+    assert SMALL_SONG not in server.asked
 
 
-def test_estimates_follow_the_number_of_recordings(files: tuple[Path, Path, Path]) -> None:
-    source = ListenBrainz(transport=httpx.MockTransport(FakeListenBrainz()), sleep=lambda _: None)
-    collect(*files, source=source, max_songs=0, progress=lambda _: None)
+def test_only_the_most_recorded_songs_of_a_large_catalogue(files: tuple[Path, Path, Path]) -> None:
+    server = FakeListenBrainz()
+    run(files, server, min_listens=1000, cap=1)
+    assert {HIT, HIT_AGAIN} <= set(server.asked)
+    assert DUET not in server.asked
     # 1000 listens over three recordings: two of the hit, one of the duet.
-    assert dict(read_listens(files[2])) == {HIT: 667, DUET: 333, SMALL_SONG: 2}
+    assert dict(read_listens(files[2])) == {HIT: 907, DUET: 333, SMALL_SONG: 2}
+
+
+def test_dry_run_asks_for_no_songs(files: tuple[Path, Path, Path]) -> None:
+    server = FakeListenBrainz()
+    assert run(files, server, dry_run=True) is None
+    assert set(server.asked) == {STAR, SMALL, UNHEARD}
+    assert not files[2].exists()
 
 
 def test_waits_and_tries_again() -> None:

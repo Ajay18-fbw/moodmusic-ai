@@ -101,7 +101,7 @@ The API serves `/api/v1/healthz`, `/api/v1/readyz` (database and migration check
 Without it, every new search asks MusicBrainz's live service, which is slow and often busy. With it, searches are answered from a file on your computer, rank popular songs first and forgive misspellings. A report still asks MusicBrainz once per song, for the year and album.
 
 1. Download and extract the newest [canonical dump](https://data.metabrainz.org/pub/musicbrainz/canonical_data/) (about 2.4 GB, CC0). Keep it, and the files below, outside the repository.
-2. Fetch listen counts from ListenBrainz (CC0). This takes several hours and continues where it stopped: `uv run mm-ml spike song-listens <canonical_musicbrainz_data.csv> <canonical_recording_redirect.csv> <listens.csv>`
+2. Fetch listen counts from ListenBrainz (CC0). `--dry-run` says how many songs it would ask for. This takes several hours and continues where it stopped: `uv run mm-ml spike song-listens <canonical_musicbrainz_data.csv> <canonical_recording_redirect.csv> <listens.csv>`
 3. Build the search file: `uv run mm-ml spike song-index <canonical_musicbrainz_data.csv> <songs.db> --source-date <date of the dump> --listens <listens.csv>`
 4. Set `MM_SONG_INDEX` in `.env` to the path of `songs.db` and restart the API. The Docker Compose stack does not mount the file, so run the API natively for this.
 

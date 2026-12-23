@@ -1,13 +1,12 @@
 """How often songs are listened to, from ListenBrainz (CC0), to rank the local song search.
 
 ListenBrainz offers no download of these counts, and asking for all 32 million songs would take
-too many requests. So the counts of the artists come first, and then only the songs of the most
-played artists are asked for. MusicBrainz often keeps several recordings of one song, and
-ListenBrainz counts each on its own, so their counts are added up.
+too many requests. So the counts of all artists come first, and then the songs of every artist
+with enough listens. MusicBrainz often keeps several recordings of one song, and ListenBrainz
+counts each on its own, so their counts are added up.
 
-ListenBrainz has few listeners in India, so that selection alone would leave out Hindi and Punjabi
-music. Every other song gets an estimate: the artist's listens, shared out over the artist's songs,
-with a larger share for songs that have more recordings.
+Every other song gets an estimate: the artist's listens, shared out over the artist's songs, with
+a larger share for songs that have more recordings.
 
 Every answer is stored at once; a run that stops continues where it was.
 """
@@ -19,11 +18,12 @@ import re
 import sqlite3
 import threading
 import time
-from collections import Counter
+from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable, Iterator
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from dataclasses import dataclass
-from itertools import batched, islice
+from heapq import heappush, heappushpop
+from itertools import batched, chain, islice
 from pathlib import Path
 from typing import Literal
 
@@ -36,7 +36,9 @@ WORKERS = 4
 MIN_INTERVAL_SECONDS = 0.4  # the published limit is 30 requests per 10 seconds
 MAX_REFUSALS = 8  # "busy" answers in a row; each wait is twice as long
 MAX_LOST_CONNECTIONS = 40  # about half of the connections failed on 2026-12-23
-MAX_SONGS = 1_000_000
+MIN_ARTIST_LISTENS = 1_000
+MAX_SONGS_PER_ARTIST = 2_000
+"""Composers and "various artists" have far more; only their most recorded songs are asked for."""
 
 Kind = Literal["artist", "recording"]
 _MBID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
@@ -48,7 +50,6 @@ class ListensReport:
     songs_asked: int
     songs_with_listens: int
     songs_estimated: int
-    least_played_artist: int  # listens of the last artist whose songs were asked for
 
 
 class ListenBrainz:
@@ -112,10 +113,15 @@ def collect(
     output: Path,
     *,
     source: ListenBrainz,
-    max_songs: int = MAX_SONGS,
+    min_listens: int = MIN_ARTIST_LISTENS,
+    cap: int = MAX_SONGS_PER_ARTIST,
+    dry_run: bool = False,
     progress: Callable[[str], None] = print,
-) -> ListensReport:
-    """Write `recording_mbid,listens,measured`; `measured` is 0 for an estimate."""
+) -> ListensReport | None:
+    """Write `recording_mbid,listens,measured`; `measured` is 0 for an estimate.
+
+    A dry run stops before asking for songs, and returns nothing.
+    """
     output.parent.mkdir(parents=True, exist_ok=True)
     store = sqlite3.connect(output.with_suffix(".progress.db"))
     try:
@@ -130,26 +136,19 @@ def collect(
         progress(f"{len(songs_by_artist):,} artists")
         _fetch(store, source, "artist", songs_by_artist, progress)
 
-        chosen: set[str] = set()
-        room, least = max_songs, 0
-        for artist, listens in store.execute(
-            "SELECT mbid, listens FROM artist WHERE listens > 0 ORDER BY listens DESC, mbid"
-        ):
-            if songs_by_artist[artist] > room:
-                continue
-            room -= songs_by_artist[artist]
-            chosen.add(artist)
-            least = listens
         artist_listens = dict(store.execute("SELECT mbid, listens FROM artist WHERE listens > 0"))
-        songs = {mbid for mbid, artists in _songs(canonical_csv) if not chosen.isdisjoint(artists)}
-        progress(f"{len(songs):,} songs by {len(chosen):,} artists with {least:,} or more listens")
-
-        recordings = dict(_redirects(redirects_csv, songs)) | {mbid: mbid for mbid in songs}
-        _fetch(store, source, "recording", recordings, progress)
+        others = _other_recordings(redirects_csv)
+        songs = _choose(canonical_csv, artist_listens, songs_by_artist, others, min_listens, cap)
+        redirects = dict(_redirects(redirects_csv, songs))
+        progress(f"{len(songs):,} songs with {len(redirects):,} other recordings")
+        if dry_run:
+            return None
+        _fetch(store, source, "recording", chain(songs, redirects), progress)
 
         totals: Counter[str] = Counter()
         for mbid, listens in store.execute("SELECT mbid, listens FROM recording WHERE listens > 0"):
-            if (song := recordings.get(mbid)) is not None:
+            song = redirects.get(mbid, mbid)
+            if song in songs:
                 totals[song] += listens
     finally:
         store.close()
@@ -159,19 +158,51 @@ def collect(
         writer = csv.writer(handle)
         writer.writerow(["recording_mbid", "listens", "measured"])
         writer.writerows((mbid, listens, 1) for mbid, listens in totals.items())
-        for mbid, listens in _estimates(canonical_csv, redirects_csv, artist_listens):
+        for mbid, listens in _estimates(canonical_csv, others, artist_listens):
             if mbid not in songs:
                 writer.writerow((mbid, listens, 0))
                 estimated += 1
-    return ListensReport(len(songs_by_artist), len(songs), len(totals), estimated, least)
+    return ListensReport(len(songs_by_artist), len(songs), len(totals), estimated)
+
+
+def _other_recordings(redirects_csv: Path) -> Counter[str]:
+    """How many more recordings MusicBrainz has of each song."""
+    with redirects_csv.open(encoding="utf-8", newline="") as handle:
+        return Counter(row["canonical_recording_mbid"] for row in csv.DictReader(handle))
+
+
+def _choose(
+    canonical_csv: Path,
+    artist_listens: dict[str, int],
+    songs_by_artist: Counter[str],
+    others: Counter[str],
+    min_listens: int,
+    cap: int,
+) -> set[str]:
+    """Songs of every artist with enough listens, at most `cap` per artist."""
+    songs: set[str] = set()
+    most_recorded: defaultdict[str, list[tuple[int, str]]] = defaultdict(list)
+    for mbid, artists in _songs(canonical_csv):
+        for artist in artists:
+            if artist_listens.get(artist, 0) < min_listens:
+                continue
+            if songs_by_artist[artist] <= cap:
+                songs.add(mbid)
+                break
+            best = most_recorded[artist]
+            if len(best) < cap:
+                heappush(best, (others[mbid], mbid))
+            else:
+                heappushpop(best, (others[mbid], mbid))
+    for best in most_recorded.values():
+        songs.update(mbid for _, mbid in best)
+    return songs
 
 
 def _estimates(
-    canonical_csv: Path, redirects_csv: Path, artist_listens: dict[str, int]
+    canonical_csv: Path, others: Counter[str], artist_listens: dict[str, int]
 ) -> Iterator[tuple[str, int]]:
     """Each song's share of its artist's listens, by its number of recordings."""
-    with redirects_csv.open(encoding="utf-8", newline="") as handle:
-        others = Counter(row["canonical_recording_mbid"] for row in csv.DictReader(handle))
     recordings: Counter[str] = Counter()
     for mbid, artists in _songs(canonical_csv):
         for artist in artists:
@@ -205,9 +236,11 @@ def _fetch(
 ) -> None:
     known = {mbid for (mbid,) in store.execute(f"SELECT mbid FROM {kind}")}  # noqa: S608
     missing = [mbid for mbid in mbids if mbid not in known]
+    known_count = len(known)
+    del known  # millions of IDs
     batches = batched(missing, BATCH)
     total = -(-len(missing) // BATCH)
-    progress(f"{kind}: {len(known):,} known, {total:,} requests to make")
+    progress(f"{kind}: {known_count:,} known, {total:,} requests to make")
     done = 0
     with ThreadPoolExecutor(WORKERS) as pool:
         running: set[Future[dict[str, int]]] = set()
