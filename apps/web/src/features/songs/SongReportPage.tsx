@@ -7,6 +7,7 @@ import { useSongReport } from "./api";
 import { formatDate, formatDuration } from "./format";
 import { openInLinks } from "./openIn";
 import { SongProblem, StaleNotice } from "./SongProblem";
+import { SongVideo } from "./SongVideo";
 import { useDocumentTitle } from "./useDocumentTitle";
 
 interface Fact<T> {
@@ -143,6 +144,7 @@ function Report({ report }: { report: SongReportResponse }) {
         {report.version && <p className="text-fg-muted">Version: {report.version}</p>}
         <StaleNotice notice={report.notice} />
       </header>
+      {title && <SongVideo key={report.mbid} mbid={report.mbid} title={title} />}
       <Facts report={report} />
       <ListenerMood message={report.listener_mood.message} />
       {title && <OpenIn title={title} artist={artist} />}

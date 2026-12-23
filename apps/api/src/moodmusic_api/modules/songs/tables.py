@@ -34,3 +34,12 @@ song_search_cache = sa.Table(
     sa.Column("retrieved_at", sa.DateTime(timezone=True)),
     schema="catalog",
 )
+
+song_videos = sa.Table(
+    "song_videos",
+    metadata,
+    sa.Column("song_mbid", sa.Uuid(), primary_key=True),
+    sa.Column("videos", pg.JSONB()),
+    sa.Column("retrieved_at", sa.DateTime(timezone=True)),
+    schema="catalog",
+)

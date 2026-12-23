@@ -16,7 +16,7 @@ MoodMusic AI is a web app where you:
 4. **Explore music intelligence:** tempo, key, loudness, energy and *predicted* perceived emotion, each with its confidence and how it was computed.
 5. **Reflect.** See your own mood and listening trends, described as patterns, never as health claims. Your data is opt-in, exportable and deletable.
 
-What it is **not**: a medical or therapy product, a streaming service for mainstream songs (they get a report and open in your own music app), or a system that infers your emotions. Your mood is always **self-reported**.
+What it is **not**: a medical or therapy product, a streaming service for mainstream songs (they get a report, and play in YouTube's player or your own music app), or a system that infers your emotions. Your mood is always **self-reported**.
 
 ## Key decisions at a glance
 
@@ -24,6 +24,7 @@ What it is **not**: a medical or therapy product, a streaming service for mainst
 |---|---|---|
 | Song search and reports | MusicBrainz for any song, mainstream included; mood comes from listener ratings. | [ADR-011](docs/adr/0011-song-reports-musicbrainz-jamendo.md) |
 | Catalogue and playback | Jamendo (CC-licensed, non-commercial terms) + local demo tracks, behind provider adapters. **Spotify excluded** from the MVP. | [DATA_SOURCES.md](DATA_SOURCES.md) |
+| Playing famous songs | YouTube's own player on the song page. Needs your own free key in `MM_YOUTUBE_API_KEY`. | [ADR-012](docs/adr/0012-youtube-player-for-songs.md) |
 | Architecture | Modular-monolith FastAPI + React/TS SPA + PostgreSQL (pgvector, pg_trgm) + offline ML pipelines | [SYSTEM_ARCHITECTURE.md](SYSTEM_ARCHITECTURE.md) |
 | Recommender | Content-based + uncertainty-aware mood fit + goal context + novelty, MMR diversity, exact explanations. CF/MF/LTR later, once data exists. | [RECOMMENDATION_ENGINE.md](RECOMMENDATION_ENGINE.md) |
 | ML | Own audio features (librosa); DEAM-trained perceived-emotion model; baselines before deep learning; reproducible experiments | [ML_STRATEGY.md](ML_STRATEGY.md) |

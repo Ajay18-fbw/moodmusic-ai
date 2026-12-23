@@ -276,6 +276,34 @@
         "title": "ListenerMood",
         "type": "object"
       },
+      "NoSongVideos": {
+        "properties": {
+          "kind": {
+            "const": "unavailable",
+            "title": "Kind",
+            "type": "string"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/NoVideoReason"
+          }
+        },
+        "required": [
+          "kind",
+          "reason"
+        ],
+        "title": "NoSongVideos",
+        "type": "object"
+      },
+      "NoVideoReason": {
+        "enum": [
+          "not_found",
+          "quota_used_up",
+          "provider_down",
+          "not_configured"
+        ],
+        "title": "NoVideoReason",
+        "type": "string"
+      },
       "Notice": {
         "properties": {
           "code": {
@@ -580,6 +608,63 @@
           "source"
         ],
         "title": "SongSummary",
+        "type": "object"
+      },
+      "SongVideo": {
+        "properties": {
+          "channel": {
+            "title": "Channel",
+            "type": "string"
+          },
+          "duration_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Ms"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "video_id": {
+            "title": "Video Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "video_id",
+          "title",
+          "channel",
+          "duration_ms"
+        ],
+        "title": "SongVideo",
+        "type": "object"
+      },
+      "SongVideos": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SongVideo"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "kind": {
+            "const": "videos",
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "items"
+        ],
+        "title": "SongVideos",
         "type": "object"
       },
       "StreamPlayback": {
@@ -1562,6 +1647,74 @@
           }
         },
         "summary": "Report on one song: facts with their sources",
+        "tags": [
+          "songs"
+        ]
+      }
+    },
+    "/api/v1/songs/{mbid}/videos": {
+      "get": {
+        "description": "Ask only when somebody wants to play the song: Google allows 100 new searches a day.",
+        "operationId": "song_videos_api_v1_songs__mbid__videos_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "mbid",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Mbid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "discriminator": {
+                    "mapping": {
+                      "unavailable": "#/components/schemas/NoSongVideos",
+                      "videos": "#/components/schemas/SongVideos"
+                    },
+                    "propertyName": "kind"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/SongVideos"
+                    },
+                    {
+                      "$ref": "#/components/schemas/NoSongVideos"
+                    }
+                  ],
+                  "title": "Response Song Videos Api V1 Songs  Mbid  Videos Get"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Not signed in (problem details)"
+          },
+          "404": {
+            "description": "MusicBrainz has no such recording (problem details)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "MusicBrainz or the database is unavailable and nothing is stored (problem details; `reason` and `Retry-After` when MusicBrainz is the cause)"
+          }
+        },
+        "summary": "YouTube videos that may play this song, the likeliest first",
         "tags": [
           "songs"
         ]
