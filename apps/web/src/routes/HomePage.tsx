@@ -29,8 +29,8 @@ export function HomePage({ now = new Date() }: { now?: Date }) {
           </p>
           <SongSearchForm />
           <p className="max-w-prose rounded-2xl border border-line bg-surface px-4 py-3 text-sm text-fg-muted">
-            <span className="font-medium text-fg">Under construction.</span> Song search and reports work now.
-            Playback, accounts and recommendations are still to come.
+            <span className="font-medium text-fg">Under construction.</span> Song search, reports, accounts and mood
+            ratings work now. Playback and recommendations are still to come.
           </p>
         </div>
         <MoodField />

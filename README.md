@@ -2,7 +2,7 @@
 
 **Mood-aware discovery of independent music: transparent recommendations, honest music intelligence, private wellbeing insights.**
 
-> **Status: milestone M0 nearly complete (2026-12-22).** The skeleton exists: API health endpoints, baseline migration, web shell, CI, ADRs and the data tooling. Song search and song reports are the first product feature. The first emotion models are trained and compared for research only: they work on 45-second excerpts, but **not yet for valence on full songs** ([EXP-B1](docs/experiments/EXP-B1.md)). The data checks are done ([SPIKE-M0](docs/experiments/SPIKE-M0.md)).
+> **Status: milestone M0 nearly complete (2026-12-22).** The skeleton exists: API health endpoints, baseline migration, web shell, CI, ADRs and the data tooling. Song search and song reports are the first product feature, followed by accounts and one-tap song mood ratings. The first emotion models are trained and compared for research only: they work on 45-second excerpts, but **not yet for valence on full songs** ([EXP-B1](docs/experiments/EXP-B1.md)). The data checks are done ([SPIKE-M0](docs/experiments/SPIKE-M0.md)).
 
 ---
 

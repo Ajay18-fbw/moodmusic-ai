@@ -61,12 +61,15 @@ Validation: the password must be at least 12 characters, not on the common-passw
 
 - **200:** same shape as register, and sets the cookie.
 - **401** `invalid-credentials`: a single generic message for both an unknown email and a wrong password.
-- **409** `account-pending-deletion`: the account is in its deletion grace period. The response body links to `POST /auth/deletion/cancel`.
+- **409** `account-pending-deletion` (built with account deletion): the account is in its deletion grace period. The response body links to `POST /auth/deletion/cancel`.
 
 #### `POST /auth/refresh` (cookie)
 
-- **200** `{ "access_token": "…", "expires_in": 900 }` and sets a new cookie.
-- **401** `unauthenticated` if the token is missing, expired or revoked.
+- **200:** same shape as register (so a page load needs one call to know the user), and sets a new cookie.
+- **401** `unauthenticated` if the token is missing, expired, revoked or already used.
+- **403** `forbidden` if the CSRF checks fail. The same applies to logout.
+- A session ends 90 days after sign-in, however often it is renewed.
+- A token works once, so browser tabs must take turns. The web app does this with the Web Locks API.
 
 #### `POST /auth/logout` (cookie)
 
@@ -166,9 +169,10 @@ Mainstream songs identified through MusicBrainz ([ADR-011](docs/adr/0011-song-re
 | Method | Path | Auth | Rel | Purpose |
 |---|---|---|---|---|
 | GET | `/songs/search?q=&limit=` | U | MVP | Search any song by title and/or artist |
-| GET | `/songs/{mbid}/report` | U | MVP | Facts with their sources, and the listener mood summary |
+| GET | `/songs/{mbid}/report` | U | MVP | Facts with their sources, the listener mood summary, and your own rating |
+| PUT / DELETE | `/songs/{mbid}/mood-rating` | U | MVP | Rate the song's mood in one tap, or take the rating back |
 
-> **Until accounts ship (M2)**, both answer `401` unless `MM_DEV_OPEN_CATALOGUE=true`, which is refused in staging and production.
+> On a local copy, `MM_DEV_OPEN_CATALOGUE=true` opens search and reports without sign-in. It is refused in staging and production, and rating always needs an account.
 
 ### 4.3 Playback and plays
 
@@ -539,32 +543,46 @@ With too little data: `"trends_available": false`, and a card with `"code": "nee
     "first_release_year": { "…": "same shape, integer value" },
     "duration_ms": { "…": "same shape, integer value" }
   },
-  "listener_mood": { "status": "not_enough_data", "message": "not enough data yet" },
+  "listener_mood": { "status": "not_enough_data", "message": "not enough data yet",
+                     "rating_count": 2, "min_ratings": 5, "moods": [] },
+  "your_mood_rating": "calm",
   "freshness": "cached", "notice": null
 }
 ```
 
 - **No invented values.** A missing fact is `not_enough_data`. No AcousticBrainz estimate is returned.
+- **`listener_mood`** becomes `known` at `min_ratings` ratings. `moods` then lists all four moods: `[{"mood": "calm", "count": 3}, …]`. Below that only the number of ratings is given. Demo accounts are not counted.
+- **`your_mood_rating`** is `happy`, `sad`, `calm`, `energetic` or `null`. It is `null` without sign-in.
 - **`album`** is the earliest official album or EP. Compilations and DJ mixes do not count. A song released only as a single has no album.
 - **`mbid`** can differ from the requested one when MusicBrainz merged two recordings.
 - **`freshness`** is `live`, `cached` (searches 7 days, songs 30 days) or `stale`.
 - **When MusicBrainz is down:** stored data is returned as `stale` with a `notice` (`code: "provider_unavailable"`). With nothing stored, the answer is `503 provider-unavailable` with `provider: "musicbrainz"`, `reason` (`busy`, `unavailable` or `not_configured`) and usually `Retry-After`.
 
+`PUT /api/v1/songs/{mbid}/mood-rating` with `{ "mood": "calm" }`, or `DELETE` on the same path
+
+```json
+{ "your_mood_rating": "calm", "listener_mood": { "…": "same shape as in the report" } }
+```
+
+- One rating per user and song; a new one replaces it. It describes the song, never the user's own mood ([ADR-007](docs/adr/0007-self-reported-mood-only.md)).
+- **404** if nobody has searched for the song or opened its report yet.
+- Ratings of recordings that MusicBrainz merged count together, once per listener.
+
 ---
 
 ## 6. Rate limits
 
-These are in-process for the MVP's single instance and become Redis-backed when scaled. Limits are returned in `RateLimit-*` headers (IETF draft) and `Retry-After` on 429.
+These are in-process for the MVP's single instance and become Redis-backed when scaled. A 429 carries `Retry-After`; `RateLimit-*` headers (IETF draft) are not sent yet. **Built so far:** login, register, refresh and song mood ratings. Behind a reverse proxy, run uvicorn with `--proxy-headers` and `--forwarded-allow-ips`, or all users share one IP.
 
 | Scope | Limit |
 |---|---|
-| `POST /auth/login` | 5/min per IP+email, 30/hour per IP |
+| `POST /auth/login` | 5/min per IP+email, 30/hour per IP. After 5 failures in a row on one account, growing waits up to 60 seconds, from any IP |
 | `POST /auth/register` | 5/hour per IP |
 | `POST /auth/refresh` | 30/min per session |
 | `POST /auth/password/forgot` (P1) | 3/hour per email, 10/hour per IP |
 | `POST /recommendations` | 30/min per user |
 | `GET /search` | 60/min per user |
-| `POST /feedback`, `POST /plays`, `PATCH /plays/*` | 240/min per user |
+| `POST /feedback`, song mood ratings, `POST /plays`, `PATCH /plays/*` | 240/min per user |
 | `POST /me/export` | 3/day per user |
 | Companion messages (V2) | Configurable daily cap per user (default 50) + token budget |
 | Default (others) | 300/min per user |

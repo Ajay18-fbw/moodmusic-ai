@@ -2,6 +2,7 @@ import { NavLink, Outlet } from "react-router";
 
 import { Icon } from "../components/Icon";
 import { PlayerBar } from "../components/PlayerBar";
+import { AccountLink } from "../features/account/AccountLink";
 import { sections } from "./sections";
 
 function railLinkClass({ isActive }: { isActive: boolean }) {
@@ -41,9 +42,15 @@ export function AppShell() {
             </NavLink>
           ))}
         </nav>
+        <div className="mt-auto">
+          <AccountLink />
+        </div>
       </aside>
 
       <div className="flex min-h-dvh flex-col">
+        <div className="flex justify-end px-2 pt-2 lg:hidden">
+          <AccountLink />
+        </div>
         <main id="main" tabIndex={-1} className="mx-auto w-full max-w-5xl flex-1 px-4 pt-8 pb-44 outline-none sm:px-6 lg:px-10 lg:pb-28">
           <Outlet />
         </main>

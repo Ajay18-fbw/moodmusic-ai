@@ -12,6 +12,11 @@ export type SongSearchResponse = components["schemas"]["SongSearchResponse"];
 export type SongSummary = components["schemas"]["SongSummary"];
 export type SongReportResponse = components["schemas"]["SongReportResponse"];
 export type FactSource = components["schemas"]["FactSource"];
+export type ListenerMood = components["schemas"]["ListenerMood"];
+export type SongMood = components["schemas"]["SongMood"];
+export type SongMoodResponse = components["schemas"]["SongMoodResponse"];
+export type UserResponse = components["schemas"]["UserResponse"];
+export type SessionResponse = components["schemas"]["SessionResponse"];
 export type Notice = components["schemas"]["Notice"];
 
 export interface Problem {
@@ -64,15 +69,59 @@ function readRetryAfter(response: Response): number | null {
   return /^\d+$/.test(value) ? Number(value) : null;
 }
 
-export async function apiGet<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const response = await fetch(`${API_BASE}${path}`, {
+/** How requests get the access token. Set by the session module, which imports this one. */
+export interface TokenSource {
+  /** Resolves once it is known whether someone is signed in. */
+  current: () => Promise<string | null>;
+  /** Called when the server refused `rejected`. Null means nobody is signed in any more. */
+  renew: (rejected: string) => Promise<string | null>;
+}
+
+let tokens: TokenSource | null = null;
+
+export function setTokenSource(source: TokenSource | null) {
+  tokens = source;
+}
+
+export function sendRequest(path: string, init: RequestInit, token: string | null = null) {
+  return fetch(`${API_BASE}${path}`, {
     ...init,
-    method: "GET",
     credentials: "same-origin",
-    headers: { Accept: "application/json", ...init.headers },
+    headers: {
+      Accept: "application/json",
+      ...(token === null ? {} : { Authorization: `Bearer ${token}` }),
+      ...init.headers,
+    },
   });
+}
+
+/** Sends the access token, and renews it once if it has expired. */
+async function sendSignedIn(path: string, init: RequestInit): Promise<Response> {
+  const token = (await tokens?.current()) ?? null;
+  const response = await sendRequest(path, init, token);
+  if (response.status !== 401 || token === null || tokens === null) return response;
+  return sendRequest(path, init, await tokens.renew(token));
+}
+
+export async function readJson<T>(response: Response): Promise<T> {
   if (!response.ok) {
     throw new ApiError(response.status, await readProblem(response), readRetryAfter(response));
   }
   return (await response.json()) as T;
+}
+
+export async function apiGet<T>(path: string, init: RequestInit = {}): Promise<T> {
+  return readJson<T>(await sendSignedIn(path, { ...init, method: "GET" }));
+}
+
+export function jsonBody(body: unknown): RequestInit {
+  return { body: JSON.stringify(body), headers: { "Content-Type": "application/json" } };
+}
+
+export async function apiPut<T>(path: string, body: unknown): Promise<T> {
+  return readJson<T>(await sendSignedIn(path, { ...jsonBody(body), method: "PUT" }));
+}
+
+export async function apiDelete<T>(path: string): Promise<T> {
+  return readJson<T>(await sendSignedIn(path, { method: "DELETE" }));
 }

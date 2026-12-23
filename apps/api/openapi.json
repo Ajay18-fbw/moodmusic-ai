@@ -69,23 +69,91 @@
         "type": "object"
       },
       "ListenerMood": {
-        "description": "Listener ratings arrive with accounts (M2).",
+        "description": "What listeners say. `moods` is empty until there are `min_ratings` ratings.",
         "properties": {
           "message": {
-            "title": "Message",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message"
+          },
+          "min_ratings": {
+            "title": "Min Ratings",
+            "type": "integer"
+          },
+          "moods": {
+            "items": {
+              "$ref": "#/components/schemas/MoodCount"
+            },
+            "title": "Moods",
+            "type": "array"
+          },
+          "rating_count": {
+            "title": "Rating Count",
+            "type": "integer"
           },
           "status": {
-            "const": "not_enough_data",
+            "enum": [
+              "known",
+              "not_enough_data"
+            ],
             "title": "Status",
             "type": "string"
           }
         },
         "required": [
           "status",
-          "message"
+          "message",
+          "rating_count",
+          "min_ratings",
+          "moods"
         ],
         "title": "ListenerMood",
+        "type": "object"
+      },
+      "LoginRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "email": {
+            "format": "email",
+            "maxLength": 254,
+            "title": "Email",
+            "type": "string"
+          },
+          "password": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Password",
+            "type": "string"
+          }
+        },
+        "required": [
+          "email",
+          "password"
+        ],
+        "title": "LoginRequest",
+        "type": "object"
+      },
+      "MoodCount": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "mood": {
+            "$ref": "#/components/schemas/SongMood"
+          }
+        },
+        "required": [
+          "mood",
+          "count"
+        ],
+        "title": "MoodCount",
         "type": "object"
       },
       "Notice": {
@@ -181,6 +249,85 @@
         "title": "ReadinessResponse",
         "type": "object"
       },
+      "RegisterRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "age_confirmed": {
+            "const": true,
+            "description": "The user is 18 or older",
+            "title": "Age Confirmed",
+            "type": "boolean"
+          },
+          "display_name": {
+            "anyOf": [
+              {
+                "maxLength": 50,
+                "minLength": 1,
+                "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name"
+          },
+          "email": {
+            "format": "email",
+            "maxLength": 254,
+            "title": "Email",
+            "type": "string"
+          },
+          "password": {
+            "maxLength": 128,
+            "minLength": 12,
+            "title": "Password",
+            "type": "string"
+          },
+          "timezone": {
+            "default": "UTC",
+            "description": "IANA name",
+            "maxLength": 64,
+            "title": "Timezone",
+            "type": "string"
+          }
+        },
+        "required": [
+          "email",
+          "password",
+          "age_confirmed"
+        ],
+        "title": "RegisterRequest",
+        "type": "object"
+      },
+      "SessionResponse": {
+        "properties": {
+          "access_token": {
+            "title": "Access Token",
+            "type": "string"
+          },
+          "expires_in": {
+            "title": "Expires In",
+            "type": "integer"
+          },
+          "token_type": {
+            "const": "Bearer",
+            "default": "Bearer",
+            "title": "Token Type",
+            "type": "string"
+          },
+          "user": {
+            "$ref": "#/components/schemas/UserResponse"
+          }
+        },
+        "required": [
+          "user",
+          "access_token",
+          "expires_in"
+        ],
+        "title": "SessionResponse",
+        "type": "object"
+      },
       "SongArtist": {
         "properties": {
           "mbid": {
@@ -228,6 +375,52 @@
         "title": "SongFactsResponse",
         "type": "object"
       },
+      "SongMood": {
+        "enum": [
+          "happy",
+          "sad",
+          "calm",
+          "energetic"
+        ],
+        "title": "SongMood",
+        "type": "string"
+      },
+      "SongMoodRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "mood": {
+            "$ref": "#/components/schemas/SongMood"
+          }
+        },
+        "required": [
+          "mood"
+        ],
+        "title": "SongMoodRequest",
+        "type": "object"
+      },
+      "SongMoodResponse": {
+        "properties": {
+          "listener_mood": {
+            "$ref": "#/components/schemas/ListenerMood"
+          },
+          "your_mood_rating": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SongMood"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "your_mood_rating",
+          "listener_mood"
+        ],
+        "title": "SongMoodResponse",
+        "type": "object"
+      },
       "SongReportResponse": {
         "properties": {
           "artists": {
@@ -271,6 +464,16 @@
               }
             ],
             "title": "Version"
+          },
+          "your_mood_rating": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SongMood"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -279,6 +482,7 @@
           "version",
           "facts",
           "listener_mood",
+          "your_mood_rating",
           "freshness",
           "notice"
         ],
@@ -446,6 +650,47 @@
         "title": "TextFact",
         "type": "object"
       },
+      "UserResponse": {
+        "properties": {
+          "display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name"
+          },
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "onboarding_completed": {
+            "title": "Onboarding Completed",
+            "type": "boolean"
+          },
+          "timezone": {
+            "title": "Timezone",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "email",
+          "display_name",
+          "timezone",
+          "onboarding_completed"
+        ],
+        "title": "UserResponse",
+        "type": "object"
+      },
       "ValidationError": {
         "properties": {
           "ctx": {
@@ -510,6 +755,13 @@
         "title": "VersionResponse",
         "type": "object"
       }
+    },
+    "securitySchemes": {
+      "HTTPBearer": {
+        "description": "Access token from sign-in or refresh",
+        "scheme": "bearer",
+        "type": "http"
+      }
     }
   },
   "info": {
@@ -518,6 +770,170 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/auth/login": {
+      "post": {
+        "operationId": "login_api_v1_auth_login_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Wrong email or password, without saying which (problem details)"
+          },
+          "409": {
+            "description": "The account is being deleted (problem details)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "description": "Too many attempts (problem details, with `Retry-After`)"
+          }
+        },
+        "summary": "Sign in",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/logout": {
+      "post": {
+        "operationId": "logout_api_v1_auth_logout_post",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "Not sent by the app (problem details)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "End this session",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/refresh": {
+      "post": {
+        "operationId": "refresh_api_v1_auth_refresh_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Not signed in (problem details)"
+          },
+          "403": {
+            "description": "Not sent by the app (problem details)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "description": "Too many attempts (problem details, with `Retry-After`)"
+          }
+        },
+        "summary": "Exchange the refresh cookie for a new access token and a new cookie",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/register": {
+      "post": {
+        "operationId": "register_api_v1_auth_register_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "409": {
+            "description": "The email is taken (problem details)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "description": "Too many attempts (problem details, with `Retry-After`)"
+          }
+        },
+        "summary": "Create an account and sign in",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
     "/api/v1/healthz": {
       "get": {
         "operationId": "healthz_api_v1_healthz_get",
@@ -536,6 +952,35 @@
         "summary": "Liveness: the process is up",
         "tags": [
           "operational"
+        ]
+      }
+    },
+    "/api/v1/me": {
+      "get": {
+        "operationId": "me_api_v1_me_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Not signed in (problem details)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "The signed-in user",
+        "tags": [
+          "me"
         ]
       }
     },
@@ -621,7 +1066,134 @@
             "description": "MusicBrainz or the database is unavailable and nothing is stored (problem details; `reason` and `Retry-After` when MusicBrainz is the cause)"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Search any song by title and artist",
+        "tags": [
+          "songs"
+        ]
+      }
+    },
+    "/api/v1/songs/{mbid}/mood-rating": {
+      "delete": {
+        "operationId": "remove_song_rating_api_v1_songs__mbid__mood_rating_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "mbid",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Mbid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SongMoodResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Not signed in (problem details)"
+          },
+          "404": {
+            "description": "No report on this song has been opened yet (problem details)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "description": "Too many requests (problem details, with `Retry-After`)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Take back your rating",
+        "tags": [
+          "songs"
+        ]
+      },
+      "put": {
+        "operationId": "rate_song_api_v1_songs__mbid__mood_rating_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "mbid",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Mbid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SongMoodRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SongMoodResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Not signed in (problem details)"
+          },
+          "404": {
+            "description": "No report on this song has been opened yet (problem details)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "description": "Too many requests (problem details, with `Retry-After`)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Say how this song feels (one rating per user, replaced on change)",
         "tags": [
           "songs"
         ]
@@ -673,7 +1245,12 @@
             "description": "MusicBrainz or the database is unavailable and nothing is stored (problem details; `reason` and `Retry-After` when MusicBrainz is the cause)"
           }
         },
-        "summary": "Report on one song: facts with their sources",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Report on one song: facts with their sources, and how listeners say it feels",
         "tags": [
           "songs"
         ]

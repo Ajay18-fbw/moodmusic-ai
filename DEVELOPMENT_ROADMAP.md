@@ -138,6 +138,7 @@ flowchart LR
 - **One-tap song mood rating** and listener summary on reports (FR-REP-03, FR-REP-04), included in export and deletion.
 - `activity.plays`, listening sessions, history page with delete.
 - Test harnesses: **IDOR generator**, **deletion-completeness**, **log scrubbing**.
+- **Progress (2026-12-23):** register, login, refresh with reuse detection, logout, `GET /me`, the first audit events, and one-tap song mood ratings with the listener summary are written, API and web. A test checks that deleting a user row leaves no trace of their ID, but **users cannot delete or export their account yet**. Also still to do: consents, preferences, onboarding, plays and history, and the optional Mood Field point on a rating (with the Mood Field component, M4). There is no password reset (P1).
 
 **Exit:** auth E2E. Reuse-detection test. Deletion completeness passes. Export validates against its schema. A 3-person hallway test reaches first play in under 3 minutes.
 

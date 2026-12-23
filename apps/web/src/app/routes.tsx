@@ -1,5 +1,7 @@
 import { type RouteObject, useRoutes } from "react-router";
 
+import { SignInPage } from "../features/account/SignInPage";
+import { SignUpPage } from "../features/account/SignUpPage";
 import { SongReportPage } from "../features/songs/SongReportPage";
 import { SongSearchPage } from "../features/songs/SongSearchPage";
 import { HomePage } from "../routes/HomePage";
@@ -19,6 +21,8 @@ export const routes: RouteObject[] = [
       { path: "discover", element: <SongSearchPage /> },
       { path: "songs/:mbid", element: <SongReportPage /> },
       ...planned.map((path) => ({ path: path.slice(1), element: <PlannedPage path={path} /> })),
+      { path: "sign-in", element: <SignInPage /> },
+      { path: "sign-up", element: <SignUpPage /> },
       { path: "settings", element: <SettingsPage /> },
       { path: "*", element: <NotFoundPage /> },
     ],
