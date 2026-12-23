@@ -149,15 +149,17 @@ Internal exception text, stack traces and SQL are **never** included in response
 
 | Method | Path | Auth | Rel | Purpose |
 |---|---|---|---|---|
-| GET | `/search?q=&types=track,artist,album&limit=&cursor=` | U | MVP | Typo-tolerant search |
+| GET | `/search?q=&limit=&cursor=` | U | MVP | Typo-tolerant track search over title, artist, album, genres and tags. Later: `types=artist,album` |
 | GET | `/tracks/{id}` | U | MVP | Track metadata, artists, album, licence, attribution, `playable` |
 | GET | `/tracks/{id}/intelligence` | U | MVP | Features, emotion prediction, provenance, percentiles, explainers |
 | GET | `/tracks/{id}/similar?limit=10` | U | MVP | Content-KNN neighbours with per-feature similarity breakdown |
 | GET | `/artists/{id}` · `/artists/{id}/tracks` | U | MVP | Artist page data |
-| GET | `/albums/{id}` | U | MVP | Album + tracks |
-| GET | `/browse/genres` · `/browse/tags?category=mood` | U | MVP | Taxonomies |
+| GET | `/albums/{id}` · `/albums/{id}/tracks` | U | MVP | Album page data |
+| GET | `/browse/genres` · `/browse/tags?category=` | U | MVP | Genres and tags with their number of playable tracks |
 | GET | `/browse/mood-regions` | U | MVP | Named Mood Field regions with bounds |
-| GET | `/browse/tracks?genre=&tag=&mood_region=&bpm_min=&bpm_max=&key=&mode=&cursor=` | U | MVP | Filtered browse |
+| GET | `/browse/tracks?genre=&tag=&mood_region=&bpm_min=&bpm_max=&key=&mode=&cursor=` | U | MVP | Filtered browse. Built so far: `genre` and `tag` |
+
+> **Built in M1b:** everything above except `intelligence`, `similar` and `mood-regions`. Lists hold playable tracks only (`limit` 1 to 100).
 
 #### Song reports (M1a)
 
@@ -168,13 +170,13 @@ Mainstream songs identified through MusicBrainz ([ADR-011](docs/adr/0011-song-re
 | GET | `/songs/search?q=&limit=` | U | MVP | Search any song by title and/or artist |
 | GET | `/songs/{mbid}/report` | U | MVP | Facts with their sources, and the listener mood summary |
 
-> **Until accounts ship (M2)**, both answer `401` unless `MM_DEV_OPEN_CATALOGUE=true`, which is refused in staging and production.
+> **Until accounts ship (M2)**, these, the catalogue (4.2) and playback (4.3) answer `401` unless `MM_DEV_OPEN_CATALOGUE=true`, which is refused in staging and production.
 
 ### 4.3 Playback and plays
 
 | Method | Path | Auth | Rel | Purpose |
 |---|---|---|---|---|
-| GET | `/tracks/{id}/playback` | U | MVP | Resolve a playable source (stream, embed or unavailable) |
+| GET | `/tracks/{id}/playback?refresh=` | U | MVP | Resolve a playable source (stream or unavailable; embed in V2) |
 | POST | `/plays` | U | MVP | Log a play start |
 | PATCH | `/plays/{id}` | U | MVP | Progress or end (`ms_played`, `end_reason`) |
 
@@ -258,28 +260,33 @@ Mainstream songs identified through MusicBrainz ([ADR-011](docs/adr/0011-song-re
 
 ### 5.1 Search
 
-`GET /api/v1/search?q=ambeint%20piano&types=track&limit=2`
+`GET /api/v1/search?q=slow%20harbor&limit=1` (`q` 1 to 120 characters)
 
 ```json
 {
   "items": [
     {
-      "type": "track",
-      "track": {
-        "id": "0193a0c4-5b7e-7c1d-8e1f-2a3b4c5d6e7f",
-        "title": "Slow Harbour",
-        "artists": [{ "id": "0193a0c4-…", "name": "Lumen Fields" }],
-        "duration_ms": 214000,
-        "playable": true,
-        "mood_glyph": { "valence": 0.31, "arousal": -0.52, "source": "predicted" },
-        "license": { "code": "CC-BY-SA-4.0", "url": "https://creativecommons.org/licenses/by-sa/4.0/" }
-      },
-      "match": { "score": 0.83, "matched_fields": ["tags", "title"] }
+      "id": "0193a0c4-5b7e-7c1d-8e1f-2a3b4c5d6e7f",
+      "title": "Slow Harbour",
+      "artists": [{ "id": "0193a0c4-…", "name": "Lumen Fields" }],
+      "album": { "id": "0193a0c4-…", "title": "Tides" },
+      "image_url": "https://usercontent.jamendo.com?type=album&id=…&width=300",
+      "duration_ms": 214000,
+      "release_date": "2020-05-01",
+      "playable": true,
+      "attribution": {
+        "text": "\"Slow Harbour\" by Lumen Fields, licensed CC BY-SA 4.0, via Jamendo",
+        "provider": "Jamendo",
+        "source_page_url": "https://www.jamendo.com/track/…",
+        "license": { "code": "CC-BY-SA-4.0", "label": "CC BY-SA 4.0", "url": "https://creativecommons.org/licenses/by-sa/4.0/" }
+      }
     }
   ],
-  "next_cursor": "eyJzIjowLjc5LCJpZCI6Ij…"
+  "next_cursor": "bzE="
 }
 ```
+
+Every track in every response has this shape, so a track never appears without its credit and licence. Browse, artist and album lists use the same page shape. `mood_glyph` is added with the intelligence pipeline (M3).
 
 ### 5.2 Track intelligence
 
@@ -323,18 +330,16 @@ Mainstream songs identified through MusicBrainz ([ADR-011](docs/adr/0011-song-re
 {
   "kind": "stream",
   "url": "https://…provider-stream-url…",
-  "expires_at": "2026-12-20T19:04:00Z",
   "mime": "audio/mpeg",
-  "provider": "jamendo",
-  "attribution": {
-    "text": "\"Slow Harbour\" by Lumen Fields, licensed CC BY-SA 4.0, via Jamendo",
-    "source_page_url": "https://www.jamendo.com/track/…",
-    "license": { "code": "CC-BY-SA-4.0", "url": "https://creativecommons.org/licenses/by-sa/4.0/" }
-  }
+  "attribution": { "text": "…", "provider": "Jamendo", "source_page_url": "…", "license": { "code": "…", "label": "…", "url": "…" } }
 }
 ```
 
-The alternative shapes are `{"kind": "unavailable", "reason": "source_removed" | "provider_down"}` and, in V2, `{"kind": "embed", …}`.
+The other shape is `{"kind": "unavailable", "reason": "source_removed" | "provider_down" | "not_configured"}`. All of these are `200`; an unknown track is `404`. V2 adds `{"kind": "embed", …}`.
+
+- **No expiry time:** Jamendo does not say how long an address works. The API reuses one for up to 10 minutes. If the browser cannot play it, the client asks once more with `?refresh=true`, which skips the reused address.
+- **`source_removed`:** the provider no longer offers the track. The API also marks the source `unavailable`, so the track leaves search and browse. The client moves on to the next track after 3 seconds.
+- **`provider_down` and `not_configured`** would hit the next track as well, so the client stops and says why.
 
 ### 5.4 Play logging
 
