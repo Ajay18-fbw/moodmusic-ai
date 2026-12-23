@@ -1,4 +1,4 @@
-# API image: only the API and the pure core package are installed (no ML dependencies).
+# API image: only the API and the shared packages are installed (no ML dependencies).
 # Build from the repository root:  docker build -f infra/docker/api.Dockerfile .
 FROM python:3.12-slim AS runtime
 
@@ -18,10 +18,12 @@ WORKDIR /app
 COPY pyproject.toml uv.lock .python-version ./
 COPY apps/api/pyproject.toml apps/api/pyproject.toml
 COPY packages/moodmusic_core/pyproject.toml packages/moodmusic_core/pyproject.toml
+COPY packages/moodmusic_song_index/pyproject.toml packages/moodmusic_song_index/pyproject.toml
 COPY ml/pyproject.toml ml/pyproject.toml
 RUN uv sync --frozen --no-dev --package moodmusic-api --no-install-workspace
 
 COPY packages/moodmusic_core packages/moodmusic_core
+COPY packages/moodmusic_song_index packages/moodmusic_song_index
 COPY apps/api apps/api
 RUN uv sync --frozen --no-dev --package moodmusic-api
 

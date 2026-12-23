@@ -21,6 +21,7 @@ from moodmusic_api.modules.songs.repository import SongRepository
 from moodmusic_api.modules.songs.router import router as songs_router
 from moodmusic_api.modules.songs.service import SongService
 from moodmusic_api.providers.musicbrainz import MusicBrainzClient
+from moodmusic_api.providers.song_index import LocalSongSearch
 
 API_PREFIX = "/api/v1"
 
@@ -37,6 +38,8 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        # First, so that a wrong path stops start-up before anything else is open.
+        local_search = LocalSongSearch(settings.song_index) if settings.song_index else None
         app.state.engine = create_engine(settings)
         musicbrainz = MusicBrainzClient(
             contact=settings.musicbrainz_contact,
@@ -44,9 +47,10 @@ def create_app(
             min_interval_seconds=settings.musicbrainz_min_interval_seconds,
             transport=musicbrainz_transport,
         )
-        # A local search index replaces `search` here; lookups stay with MusicBrainz.
         app.state.songs = SongService(
-            repository=SongRepository(app.state.engine), search=musicbrainz, lookup=musicbrainz
+            repository=SongRepository(app.state.engine),
+            search=local_search or musicbrainz,
+            lookup=musicbrainz,
         )
         if settings.musicbrainz_contact is None:
             log.warning("musicbrainz.not_configured", missing="MM_MUSICBRAINZ_CONTACT")
@@ -54,6 +58,8 @@ def create_app(
         try:
             yield
         finally:
+            if local_search is not None:
+                local_search.close()
             await musicbrainz.aclose()
             await app.state.engine.dispose()
             log.info("app.stopped")

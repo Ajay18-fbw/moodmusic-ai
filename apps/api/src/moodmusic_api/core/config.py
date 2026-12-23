@@ -9,6 +9,7 @@ from __future__ import annotations
 import re
 from enum import StrEnum
 from functools import lru_cache
+from pathlib import Path
 from typing import Literal
 
 from pydantic import Field, SecretStr, field_validator, model_validator
@@ -61,6 +62,14 @@ class Settings(BaseSettings):
     musicbrainz_contact: str | None = Field(default=None, max_length=200, repr=False)
     # Shared by every MusicBrainz request of this process. The published limit is 1 per second.
     musicbrainz_min_interval_seconds: float = Field(default=1.1, ge=1.0, le=60)
+
+    # Search file built by `mm-ml spike song-index`. Without it, searches go to MusicBrainz.
+    song_index: Path | None = None
+
+    @field_validator("song_index", mode="before")
+    @classmethod
+    def _blank_song_index_is_unset(cls, value: object) -> object:
+        return (value.strip() or None) if isinstance(value, str) else value
 
     @field_validator("musicbrainz_contact")
     @classmethod

@@ -5,6 +5,7 @@ description = "MoodMusic AI API: FastAPI modular monolith"
 requires-python = ">=3.12,<3.14"
 dependencies = [
   "moodmusic-core",
+  "moodmusic-song-index",
   "fastapi>=0.115",
   "uvicorn[standard]>=0.32",
   "pydantic>=2.9",
@@ -18,6 +19,7 @@ dependencies = [
 
 [tool.uv.sources]
 moodmusic-core = { workspace = true }
+moodmusic-song-index = { workspace = true }
 
 [build-system]
 requires = ["uv_build>=0.9.0,<0.15.0"]

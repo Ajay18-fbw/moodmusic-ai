@@ -6,6 +6,7 @@ uv run --env-file .env mm-ml spike catalogue --total 500
 
 import json
 import os
+from datetime import datetime
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -189,17 +190,33 @@ def spike_coverage(
 
 
 @spike_app.command("song-index")
-def spike_song_index(canonical_csv: Path, database: Path) -> None:
-    """M1a: build a local search file from MusicBrainz's canonical_musicbrainz_data.csv."""
+def spike_song_index(
+    canonical_csv: Path,
+    database: Path,
+    source_date: Annotated[datetime, typer.Option(formats=["%Y-%m-%d"], help="Date of the dump.")],
+    listeners: Annotated[
+        Path | None, typer.Option(help="CSV with recording_mbid and listeners, for ranking.")
+    ] = None,
+) -> None:
+    """Build the local search file from MusicBrainz's canonical_musicbrainz_data.csv."""
     import time
 
-    from moodmusic_ml.spikes.song_index import build, read_rows
+    from moodmusic_ml.spikes.song_index import read_canonical, read_listeners
+    from moodmusic_song_index import build
 
     started = time.perf_counter()
-    count = build(read_rows(canonical_csv), database)
+    report = build(
+        read_canonical(canonical_csv),
+        database,
+        source_date=source_date.date(),
+        listeners=read_listeners(listeners) if listeners else (),
+    )
     minutes = (time.perf_counter() - started) / 60
     size = database.stat().st_size / 1e9
-    typer.echo(f"{count:,} songs, {size:.1f} GB, {minutes:.1f} minutes: {database}")
+    typer.echo(
+        f"{report.songs:,} songs ({report.with_listeners:,} with listeners), "
+        f"{report.vocabulary:,} words for spelling, {size:.1f} GB, {minutes:.1f} minutes: {database}"
+    )
 
 
 @spike_app.command("song-search")
@@ -211,9 +228,10 @@ def spike_song_search(
 ) -> None:
     """M1a: does the local copy find the test songs as people type them, and how fast?"""
     from moodmusic_ml.spikes.coverage import read_songs
-    from moodmusic_ml.spikes.song_index import evaluate, open_index, read_typos
+    from moodmusic_ml.spikes.song_index import evaluate, read_typos
+    from moodmusic_song_index import SongIndex
 
-    index = open_index(database)
+    index = SongIndex(database)
     report = {
         "title and artist": evaluate(
             index, [(f"{song.title} {song.artist}", song) for song in read_songs(songs)]
