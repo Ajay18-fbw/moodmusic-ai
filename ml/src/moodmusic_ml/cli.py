@@ -244,7 +244,8 @@ def spike_song_listens(
     finally:
         source.close()
     typer.echo(
-        f"{report.songs_with_listens:,} of {report.songs_asked:,} songs have listens: {output}"
+        f"{report.songs_with_listens:,} of {report.songs_asked:,} songs have listens, "
+        f"{report.songs_estimated:,} others have an estimate: {output}"
     )
 
 

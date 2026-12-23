@@ -70,8 +70,16 @@ def test_collects_played_artists_and_adds_up_recordings(files: tuple[Path, Path,
 def test_stops_at_the_song_limit(files: tuple[Path, Path, Path]) -> None:
     source = ListenBrainz(transport=httpx.MockTransport(FakeListenBrainz()), sleep=lambda _: None)
     report = collect(*files, source=source, max_songs=2, progress=lambda _: None)
-    assert dict(read_listens(files[2])) == {HIT: 907, DUET: 30}
-    assert report.least_played_artist == 1000
+    # The small artist has 5 listens for 2 songs, so the song that was not asked for gets 2.
+    assert dict(read_listens(files[2])) == {HIT: 907, DUET: 30, SMALL_SONG: 2}
+    assert (report.least_played_artist, report.songs_estimated) == (1000, 1)
+
+
+def test_estimates_follow_the_number_of_recordings(files: tuple[Path, Path, Path]) -> None:
+    source = ListenBrainz(transport=httpx.MockTransport(FakeListenBrainz()), sleep=lambda _: None)
+    collect(*files, source=source, max_songs=0, progress=lambda _: None)
+    # 1000 listens over three recordings: two of the hit, one of the duet.
+    assert dict(read_listens(files[2])) == {HIT: 667, DUET: 333, SMALL_SONG: 2}
 
 
 def test_waits_and_tries_again() -> None:

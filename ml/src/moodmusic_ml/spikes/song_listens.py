@@ -5,6 +5,10 @@ too many requests. So the counts of the artists come first, and then only the so
 played artists are asked for. MusicBrainz often keeps several recordings of one song, and
 ListenBrainz counts each on its own, so their counts are added up.
 
+ListenBrainz has few listeners in India, so that selection alone would leave out Hindi and Punjabi
+music. Every other song gets an estimate: the artist's listens, shared out over the artist's songs,
+with a larger share for songs that have more recordings.
+
 Every answer is stored at once; a run that stops continues where it was.
 """
 
@@ -43,6 +47,7 @@ class ListensReport:
     artists: int
     songs_asked: int
     songs_with_listens: int
+    songs_estimated: int
     least_played_artist: int  # listens of the last artist whose songs were asked for
 
 
@@ -110,7 +115,7 @@ def collect(
     max_songs: int = MAX_SONGS,
     progress: Callable[[str], None] = print,
 ) -> ListensReport:
-    """Write `recording_mbid,listens` for the songs of the most played artists."""
+    """Write `recording_mbid,listens,measured`; `measured` is 0 for an estimate."""
     output.parent.mkdir(parents=True, exist_ok=True)
     store = sqlite3.connect(output.with_suffix(".progress.db"))
     try:
@@ -135,6 +140,7 @@ def collect(
             room -= songs_by_artist[artist]
             chosen.add(artist)
             least = listens
+        artist_listens = dict(store.execute("SELECT mbid, listens FROM artist WHERE listens > 0"))
         songs = {mbid for mbid, artists in _songs(canonical_csv) if not chosen.isdisjoint(artists)}
         progress(f"{len(songs):,} songs by {len(chosen):,} artists with {least:,} or more listens")
 
@@ -147,11 +153,34 @@ def collect(
                 totals[song] += listens
     finally:
         store.close()
+
+    estimated = 0
     with output.open("w", encoding="utf-8", newline="") as handle:
         writer = csv.writer(handle)
-        writer.writerow(["recording_mbid", "listens"])
-        writer.writerows(totals.most_common())
-    return ListensReport(len(songs_by_artist), len(songs), len(totals), least)
+        writer.writerow(["recording_mbid", "listens", "measured"])
+        writer.writerows((mbid, listens, 1) for mbid, listens in totals.items())
+        for mbid, listens in _estimates(canonical_csv, redirects_csv, artist_listens):
+            if mbid not in songs:
+                writer.writerow((mbid, listens, 0))
+                estimated += 1
+    return ListensReport(len(songs_by_artist), len(songs), len(totals), estimated, least)
+
+
+def _estimates(
+    canonical_csv: Path, redirects_csv: Path, artist_listens: dict[str, int]
+) -> Iterator[tuple[str, int]]:
+    """Each song's share of its artist's listens, by its number of recordings."""
+    with redirects_csv.open(encoding="utf-8", newline="") as handle:
+        others = Counter(row["canonical_recording_mbid"] for row in csv.DictReader(handle))
+    recordings: Counter[str] = Counter()
+    for mbid, artists in _songs(canonical_csv):
+        for artist in artists:
+            recordings[artist] += 1 + others[mbid]
+    for mbid, artists in _songs(canonical_csv):
+        shares = [artist_listens.get(artist, 0) / recordings[artist] for artist in artists]
+        listens = round(max(shares, default=0) * (1 + others[mbid]))
+        if listens > 0:
+            yield mbid, listens
 
 
 def _songs(canonical_csv: Path) -> Iterator[tuple[str, list[str]]]:
