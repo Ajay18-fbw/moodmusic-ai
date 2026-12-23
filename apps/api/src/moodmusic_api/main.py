@@ -18,16 +18,22 @@ from moodmusic_api.core.errors import register_exception_handlers
 from moodmusic_api.core.logging import configure_logging, get_logger
 from moodmusic_api.core.middleware import RequestContextMiddleware
 from moodmusic_api.core.ratelimit import FailureBackoff, RateLimiter
+from moodmusic_api.modules.catalog.queries import CatalogQueries
+from moodmusic_api.modules.catalog.router import router as catalog_router
 from moodmusic_api.modules.feedback.router import router as feedback_router
 from moodmusic_api.modules.feedback.service import SongMoodService
 from moodmusic_api.modules.identity.passwords import Passwords
 from moodmusic_api.modules.identity.router import auth_router, me_router
 from moodmusic_api.modules.identity.service import IdentityService
 from moodmusic_api.modules.ops.router import router as ops_router
+from moodmusic_api.modules.playback.router import router as playback_router
+from moodmusic_api.modules.playback.service import PlaybackService
 from moodmusic_api.modules.privacy.audit import AuditLog
 from moodmusic_api.modules.songs.repository import SongRepository
 from moodmusic_api.modules.songs.router import router as songs_router
 from moodmusic_api.modules.songs.service import SongService
+from moodmusic_api.providers.base import PlaybackProvider
+from moodmusic_api.providers.jamendo import JamendoPlaybackProvider
 from moodmusic_api.providers.musicbrainz import MusicBrainzClient
 
 API_PREFIX = "/api/v1"
@@ -37,9 +43,10 @@ def create_app(
     settings: Settings | None = None,
     *,
     musicbrainz_transport: httpx.AsyncBaseTransport | None = None,
+    jamendo_transport: httpx.AsyncBaseTransport | None = None,
     passwords: Passwords | None = None,
 ) -> FastAPI:
-    """Build the app. Tests replace the network and use cheaper password hashing."""
+    """Build the app. Tests replace the networks and use cheaper password hashing."""
     settings = settings or get_settings()
     configure_logging(level=settings.log_level, json=settings.log_json)
     log = get_logger(__name__)
@@ -69,6 +76,18 @@ def create_app(
             limiter=limiter,
             backoff=FailureBackoff(),
         )
+        jamendo_client = httpx.AsyncClient(
+            transport=jamendo_transport, headers={"User-Agent": f"moodmusic/{settings.version}"}
+        )
+        playback_providers: dict[str, PlaybackProvider] = {}
+        if settings.jamendo_client_id is None:
+            log.warning("jamendo.not_configured", missing="MM_JAMENDO_CLIENT_ID")
+        else:
+            playback_providers["jamendo"] = JamendoPlaybackProvider(
+                jamendo_client, settings.jamendo_client_id
+            )
+        app.state.catalog = CatalogQueries(app.state.engine)
+        app.state.playback = PlaybackService(app.state.catalog, playback_providers)
         if settings.musicbrainz_contact is None:
             log.warning("musicbrainz.not_configured", missing="MM_MUSICBRAINZ_CONTACT")
         log.info("app.started", environment=settings.environment.value, version=settings.version)
@@ -76,6 +95,7 @@ def create_app(
             yield
         finally:
             await musicbrainz.aclose()
+            await jamendo_client.aclose()
             await app.state.engine.dispose()
             log.info("app.stopped")
 
@@ -93,6 +113,13 @@ def create_app(
     register_exception_handlers(app)
     app.add_middleware(RequestContextMiddleware, max_body_bytes=settings.max_body_bytes)
     app.include_router(ops_router, prefix=API_PREFIX)
-    for router in (auth_router, me_router, songs_router, feedback_router):
+    for router in (
+        auth_router,
+        me_router,
+        songs_router,
+        feedback_router,
+        catalog_router,
+        playback_router,
+    ):
         app.include_router(router, prefix=API_PREFIX)
     return app

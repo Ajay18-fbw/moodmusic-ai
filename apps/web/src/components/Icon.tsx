@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-/** Small stroke icons. Always decorative: every icon sits next to a visible text label. */
+/** Small stroke icons. Always decorative: the text next to an icon, or its button's label, carries the meaning. */
 export type IconName =
   | "home"
   | "discover"
@@ -12,7 +12,19 @@ export type IconName =
   | "settings"
   | "search"
   | "external"
-  | "account";
+  | "account"
+  | "play"
+  | "pause"
+  | "next"
+  | "previous"
+  | "volume"
+  | "muted"
+  | "queue"
+  | "add"
+  | "up"
+  | "down"
+  | "remove"
+  | "note";
 
 const PATHS: Record<IconName, ReactNode> = {
   home: <path d="M3.5 10.5 12 3.5l8.5 7V20a.5.5 0 0 1-.5.5h-5v-6h-6v6H4a.5.5 0 0 1-.5-.5z" />,
@@ -48,6 +60,24 @@ const PATHS: Record<IconName, ReactNode> = {
     <>
       <circle cx="12" cy="8.5" r="4" />
       <path d="M4.5 20c1-3.6 4-5.5 7.5-5.5s6.5 1.9 7.5 5.5" />
+    </>
+  ),
+  play: <path d="M8 5.5v13l10.5-6.5z" fill="currentColor" />,
+  pause: <path d="M8.5 6v12M15.5 6v12" strokeWidth="3" />,
+  next: <path d="M6.5 6v12l8.5-6zM17.5 6v12" fill="currentColor" />,
+  previous: <path d="M17.5 6v12L9 12zM6.5 6v12" fill="currentColor" />,
+  volume: <path d="M4 9.5v5h3.5l4.5 4v-13l-4.5 4zM15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11" />,
+  muted: <path d="M4 9.5v5h3.5l4.5 4v-13l-4.5 4zM15.5 9.5l5 5M20.5 9.5l-5 5" />,
+  queue: <path d="M4 6.5h16M4 11.5h9M4 16.5h9M16.5 11.5v7l4.5-3.5z" />,
+  add: <path d="M12 5v14M5 12h14" />,
+  up: <path d="m6 14.5 6-6 6 6" />,
+  down: <path d="m6 9.5 6 6 6-6" />,
+  remove: <path d="m6.5 6.5 11 11M17.5 6.5l-11 11" />,
+  note: (
+    <>
+      <circle cx="8" cy="17" r="2.5" />
+      <path d="M10.5 17V5.5l7-1.5v11" />
+      <circle cx="15" cy="15" r="2.5" />
     </>
   ),
   external: <path d="M8 16 17 7M9.5 7H17v7.5" />,

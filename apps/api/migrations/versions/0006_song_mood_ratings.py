@@ -1,7 +1,7 @@
 """One-tap mood ratings of report songs (roadmap M2, FR-REP-03).
 
-Revision ID: 0005_song_mood_ratings
-Revises: 0004_accounts
+Revision ID: 0006_song_mood_ratings
+Revises: 0005_accounts
 Created: 2026-12-23
 """
 
@@ -9,8 +9,8 @@ from collections.abc import Sequence
 
 from alembic import op
 
-revision: str = "0005_song_mood_ratings"
-down_revision: str | None = "0004_accounts"
+revision: str = "0006_song_mood_ratings"
+down_revision: str | None = "0005_accounts"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

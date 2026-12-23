@@ -29,7 +29,7 @@ function explain(error: Error): Explanation {
     return {
       title: "Sign-in is needed",
       detail:
-        "Song search and reports are for signed-in listeners.",
+        "Song reports and music are for signed-in listeners.",
       canRetry: false,
       needsSignIn: true,
     };

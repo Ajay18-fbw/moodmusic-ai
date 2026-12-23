@@ -107,6 +107,8 @@ Needs a migrated database and your own Jamendo client ID in `.env`. It stores me
 
 An import prints its report as JSON and stores it in `catalog.ingestion_runs`. Jamendo can take over a minute to answer.
 
+Imported tracks are at `/discover/music`. The API needs the same client ID to play them, and you need to be signed in, unless `MM_DEV_OPEN_CATALOGUE=true`. The browser streams the audio straight from Jamendo; nothing is saved.
+
 ### Data and ML tooling (`mm-ml`)
 
 | What | Command |

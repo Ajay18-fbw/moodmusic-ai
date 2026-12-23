@@ -29,8 +29,11 @@ export function HomePage({ now = new Date() }: { now?: Date }) {
           </p>
           <SongSearchForm />
           <p className="max-w-prose rounded-2xl border border-line bg-surface px-4 py-3 text-sm text-fg-muted">
-            <span className="font-medium text-fg">Under construction.</span> Song search, reports, accounts and mood
-            ratings work now. Playback and recommendations are still to come.
+            <span className="font-medium text-fg">Under construction.</span> Song search, reports, mood ratings and{" "}
+            <Link to="/discover/music" className="text-tide underline">
+              music you can play
+            </Link>{" "}
+            work now. Recommendations are still to come.
           </p>
         </div>
         <MoodField />

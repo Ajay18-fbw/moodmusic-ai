@@ -30,7 +30,7 @@ export const sections: readonly Section[] = [
     inBottomBar: true,
     milestone: "M1",
     summary:
-      "Search for any song and read its report. Playable Creative Commons music joins this page later in M1.",
+      "Search for any song and read its report, or play full Creative Commons tracks.",
   },
   {
     path: "/check-in",

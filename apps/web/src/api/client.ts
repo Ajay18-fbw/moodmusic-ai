@@ -17,6 +17,13 @@ export type SongMood = components["schemas"]["SongMood"];
 export type SongMoodResponse = components["schemas"]["SongMoodResponse"];
 export type UserResponse = components["schemas"]["UserResponse"];
 export type SessionResponse = components["schemas"]["SessionResponse"];
+export type Track = components["schemas"]["Track"];
+export type TrackPage = components["schemas"]["TrackPage"];
+export type Artist = components["schemas"]["Artist"];
+export type Album = components["schemas"]["Album"];
+export type LabelList = components["schemas"]["LabelList"];
+export type Attribution = components["schemas"]["Attribution"];
+export type Playback = components["schemas"]["StreamPlayback"] | components["schemas"]["UnavailablePlayback"];
 export type Notice = components["schemas"]["Notice"];
 
 export interface Problem {
