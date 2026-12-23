@@ -47,6 +47,9 @@ class Settings(BaseSettings):
     # Needed only by the catalogue import. Personal to the account holder, so treated as a secret.
     jamendo_client_id: SecretStr | None = None
 
+    # Lets song pages find videos to play. Without it they say that this is not set up.
+    youtube_api_key: SecretStr | None = None
+
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
     log_json: bool = True
 
@@ -85,9 +88,9 @@ class Settings(BaseSettings):
             raise ValueError("MM_DATABASE_URL must use the postgresql+asyncpg:// scheme")
         return value
 
-    @field_validator("jamendo_client_id", mode="before")
+    @field_validator("jamendo_client_id", "youtube_api_key", mode="before")
     @classmethod
-    def _blank_client_id_is_unset(cls, value: object) -> object:
+    def _blank_secret_is_unset(cls, value: object) -> object:
         return (value.strip() or None) if isinstance(value, str) else value
 
     @field_validator("git_sha")

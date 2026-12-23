@@ -348,6 +348,19 @@ CREATE INDEX song_search_cache_retrieved_idx ON catalog.song_search_cache (retri
 - **Incomplete rows** come from sources without every field (the MusicBrainz canonical dump has no release year). They never overwrite a complete row.
 - **No search text and no user reference** is stored, only a hash of the search.
 
+### 4.2 Videos for report songs (migration `0005_song_videos`)
+
+```sql
+CREATE TABLE catalog.song_videos (
+  song_mbid    uuid PRIMARY KEY REFERENCES catalog.report_songs(mbid) ON DELETE CASCADE,
+  videos       jsonb NOT NULL,          -- [{video_id, title, channel, duration_ms}] in YouTube's order; [] = none found
+  retrieved_at timestamptz NOT NULL
+);
+CREATE INDEX song_videos_retrieved_idx ON catalog.song_videos (retrieved_at);
+```
+
+YouTube data may be kept for 30 days at most. Rows are used for 28 days (an empty answer for 1 day). Every request for videos deletes older rows. **Before launch:** the scheduler must do this too, because an idle server deletes nothing.
+
 ---
 
 ## 5. `intel` schema (music intelligence and ML outputs)

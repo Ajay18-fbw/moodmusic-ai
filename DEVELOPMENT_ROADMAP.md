@@ -114,7 +114,7 @@ flowchart LR
 - Song search on a local copy of MusicBrainz's canonical metadata (prototype tested 2026-12-22: 50 of 51 songs found by title and artist, but title-only ranking and misspellings need work before it is built into the API). A MusicBrainz API adapter fills in details such as the year in the background: cache, one shared limiter of about 1 request per second, contact in the User-Agent from configuration.
 - Report page: facts with sources, "not enough data yet", "Open in" links. Check each linked service's terms.
 - Ratings need accounts, so the one-tap rating ships in M2.
-- **Progress (2026-12-22):** the search and report endpoints and pages are written. Search lives on Discover and Home; reports are at `/songs/{mbid}`. The E2E check in the exit criteria was run by hand against a simulated MusicBrainz and is not in CI yet.
+- **Progress (2026-12-22):** the search and report endpoints and pages are written. Search lives on Discover and Home; reports are at `/songs/{mbid}`. The E2E check in the exit criteria was run by hand against a simulated MusicBrainz and is not in CI yet. **2026-12-23:** song pages can play the song in YouTube's own player ([ADR-012](docs/adr/0012-youtube-player-for-songs.md)).
 
 **M1b: Jamendo catalogue and playback**
 

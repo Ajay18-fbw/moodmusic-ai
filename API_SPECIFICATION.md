@@ -169,6 +169,7 @@ Mainstream songs identified through MusicBrainz ([ADR-011](docs/adr/0011-song-re
 |---|---|---|---|---|
 | GET | `/songs/search?q=&limit=` | U | MVP | Search any song by title and/or artist |
 | GET | `/songs/{mbid}/report` | U | MVP | Facts with their sources, and the listener mood summary |
+| GET | `/songs/{mbid}/videos` | U | MVP | YouTube videos that may play the song. Ask only when somebody presses Play |
 
 > **Until accounts ship (M2)**, these, the catalogue (4.2) and playback (4.3) answer `401` unless `MM_DEV_OPEN_CATALOGUE=true`, which is refused in staging and production.
 
@@ -555,6 +556,21 @@ With too little data: `"trends_available": false`, and a card with `"code": "nee
 - **`freshness`** is `live`, `cached` (searches 7 days, songs 30 days) or `stale`.
 - **When MusicBrainz is down:** stored data is returned as `stale` with a `notice` (`code: "provider_unavailable"`). With nothing stored, the answer is `503 provider-unavailable` with `provider: "musicbrainz"`, `reason` (`busy`, `unavailable` or `not_configured`) and usually `Retry-After`.
 
+### 5.13 Videos for a song
+
+`GET /api/v1/songs/{mbid}/videos` ([ADR-012](docs/adr/0012-youtube-player-for-songs.md))
+
+```json
+{
+  "kind": "videos",
+  "items": [
+    { "video_id": "…", "title": "Example Singer - Example Song | Official", "channel": "Example Label", "duration_ms": 261000 }
+  ]
+}
+```
+
+At most 5 videos, all open to embedding. A matching title and length come first, otherwise it is YouTube's order. The other shape is `{"kind": "unavailable", "reason": "not_found" | "quota_used_up" | "provider_down" | "not_configured"}`. Both are `200`; an unknown song is `404`.
+
 ---
 
 ## 6. Rate limits
@@ -575,6 +591,8 @@ These are in-process for the MVP's single instance and become Redis-backed when 
 | Default (others) | 300/min per user |
 
 **MusicBrainz:** all requests of the app share one queue with at least 1.1 seconds between them. A request that would wait more than 8 seconds gets `503` with `reason: "busy"`. After 5 failed calls in 60 seconds, calls stop for 30 seconds.
+
+**YouTube:** Google allows 100 searches a day for the whole app. One song costs one search, then none for 28 days.
 
 ---
 

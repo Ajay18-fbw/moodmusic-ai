@@ -138,6 +138,26 @@ A report links to a **search** on each service, opened only when the user clicks
 
 The terms were read through a summarising tool, not line by line, and the search addresses are not documented by the services. Re-check both before launch.
 
+### 5.4 YouTube player and Data API (checked 2026-12-23)
+
+Plays famous songs on their report page ([ADR-012](docs/adr/0012-youtube-player-for-songs.md)). What the rules ask, and what we do:
+
+| Rule | What we do |
+|---|---|
+| Player at least 200 by 200 pixels, nothing in front of it | At least 200 pixels high, placed in the middle of the screen when it opens |
+| No background play, no separate audio | The player lives on the song page only and closes when the page is left |
+| Autoplay only when more than half the player is visible, one at a time | It opens only on a press, and scrolls into view first |
+| The embedding site must be visible to YouTube | The frame sends our address (`strict-origin-when-cross-origin`) |
+| API data kept for 30 days at most | Deleted after 28 days |
+| YouTube results not mixed with others | Listed on their own, named as YouTube's |
+| No sharing of API keys in open source | Each operator uses their own key, in `.env` |
+| No new metrics from API data | We use it only to choose a video. Mood never comes from it |
+| Privacy policy, Google's policy named, users agree | The page links YouTube's terms and Google's policy. **Our own privacy policy is still to do before launch** |
+| Look up "made for kids" for each video | **Not done yet.** We use the `youtube-nocookie.com` player for every video. To settle before launch |
+
+- **Limits:** 100 searches a day, and 10,000 units a day for other requests. [Source](https://developers.google.com/youtube/v3/determine_quota_cost), updated 2026-12-03.
+- **Sources:** [required functionality](https://developers.google.com/youtube/terms/required-minimum-functionality) · [developer policies](https://developers.google.com/youtube/terms/developer-policies). Read through a summarising tool, not line by line. Re-check before launch.
+
 ---
 
 ## 6. Pretrained models and tooling
