@@ -155,6 +155,77 @@ def spike_analyse(
     _echo_json(summary)
 
 
+@spike_app.command("coverage")
+def spike_coverage(
+    songs: Path = Path("ml/configs/coverage_songs.csv"),
+    out: Path = Path("data/spikes/coverage"),
+    contact: Annotated[
+        str, typer.Option(envvar="MM_MUSICBRAINZ_CONTACT", help="URL or email MusicBrainz may use.")
+    ] = "",
+) -> None:
+    """M1a: how many well-known songs MusicBrainz and AcousticBrainz know (metadata only)."""
+    import httpx
+
+    from moodmusic_ml.spikes import coverage
+
+    # The contact is sent to MusicBrainz, so it is used only if the operator sets it.
+    agent = f"MoodMusicAI/0.1 ( {contact} )" if contact else coverage.GENERIC_USER_AGENT
+    with httpx.Client(headers={"User-Agent": agent}, timeout=30) as http:
+        client = coverage.PoliteClient(http)
+        try:
+            rows = coverage.run(
+                client, coverage.read_songs(songs), out / "lookups.json", typer.echo
+            )
+        except coverage.ServerBusyError as error:
+            typer.echo(f"{error}. Answers so far: {dict(client.statuses)}", err=True)
+            raise typer.Exit(3) from error
+    http_statuses: dict[str, int] = {}
+    for row in rows:
+        for status, count in row["http"].items():
+            http_statuses[status] = http_statuses.get(status, 0) + count
+    report = {"summary": coverage.summarise(rows), "search_http": http_statuses, "songs": rows}
+    write_json(report, out / "report.json")
+    _echo_json({"summary": report["summary"], "search_http": http_statuses})
+
+
+@spike_app.command("song-index")
+def spike_song_index(canonical_csv: Path, database: Path) -> None:
+    """M1a: build a local search file from MusicBrainz's canonical_musicbrainz_data.csv."""
+    import time
+
+    from moodmusic_ml.spikes.song_index import build, read_rows
+
+    started = time.perf_counter()
+    count = build(read_rows(canonical_csv), database)
+    minutes = (time.perf_counter() - started) / 60
+    size = database.stat().st_size / 1e9
+    typer.echo(f"{count:,} songs, {size:.1f} GB, {minutes:.1f} minutes: {database}")
+
+
+@spike_app.command("song-search")
+def spike_song_search(
+    database: Path,
+    songs: Path = Path("ml/configs/coverage_songs.csv"),
+    typos: Path = Path("ml/configs/song_search_typos.csv"),
+    out: Path = Path("data/spikes/song-search"),
+) -> None:
+    """M1a: does the local copy find the test songs as people type them, and how fast?"""
+    from moodmusic_ml.spikes.coverage import read_songs
+    from moodmusic_ml.spikes.song_index import evaluate, open_index, read_typos
+
+    index = open_index(database)
+    report = {
+        "title and artist": evaluate(
+            index, [(f"{song.title} {song.artist}", song) for song in read_songs(songs)]
+        ),
+        "title only": evaluate(index, [(song.title, song) for song in read_songs(songs)]),
+        "misspelled": evaluate(index, read_typos(typos)),
+    }
+    index.close()
+    write_json(report, out / "report.json")
+    _echo_json(report)
+
+
 @spike_app.command("datasets")
 def spike_datasets(
     deam_dir: Annotated[Path | None, typer.Option(help="Extracted DEAM folder.")] = None,

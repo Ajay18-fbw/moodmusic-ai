@@ -1,6 +1,6 @@
 # SPIKE-M0: Data feasibility report
 
-- **Status:** In progress (2026-12-22). Sections B–E are done, apart from the by-ear checks in B, the Jamendo ID overlap, and Jamendo's answer on audio analysis. Section A is not run yet. Results come only from real runs.
+- **Status:** Done (2026-12-22), apart from two open points: the by-ear checks in B, and Jamendo's answer on audio analysis (asked on 2026-12-22). Results come only from real runs.
 - **Owner:** product owner + developer
 - **Roadmap items:** [DEVELOPMENT_ROADMAP.md](../../DEVELOPMENT_ROADMAP.md) M0 items 0.8–0.12
 - **Decision needed:** go / no-go / adjust on (1) Jamendo as the primary source, (2) catalogue seed size, (3) analysis throughput.
@@ -29,12 +29,16 @@ This writes `data/spikes/jamendo/` (git-ignored): `tracks.json` (raw metadata, d
 
 | Question | Result | Source |
 |---|---|---|
-| Share of tracks passing ingestion rules (licence + attribution + source page + stream URL) | _pending_ | real |
-| Licence distribution; licences not yet seeded (e.g. 2.0/2.5 versions) | _pending_ | real |
-| Share allowing commercial use (no NC) | _pending_ | real |
-| Genre-tag coverage; vocal/instrumental field coverage | _pending_ | real |
-| API latency p50/p95; any errors or limits hit | _pending_ | real |
-| One track streams in `playback_check.html` with attribution shown (manual) | _pending_ | real |
+| Share of tracks passing ingestion rules (licence + attribution + source page + stream URL) | **491 of 500 (98.2%)**. All 9 rejected tracks use the Free Art License, a real open licence that our parser does not know yet. | real |
+| Licence distribution; licences not yet seeded (e.g. 2.0/2.5 versions) | BY-NC-ND 189, BY-NC-SA 133, BY-SA 86, BY 45, BY-ND 21, BY-NC 17. **66 tracks use version 2.0 or 2.5 licences (10 codes) that migration 0001 does not seed.** | real |
+| Share allowing commercial use (no NC) | 30.4% of all 500 | real |
+| Genre-tag coverage; vocal/instrumental field coverage | Genre tags 88.2%. Vocal 412, instrumental 86, unknown 2. | real |
+| API latency; any errors or limits hit | 3 requests, all successful, but slow: median 1.5 s, and **the slowest took over a minute**. Too few requests for percentiles. | real |
+| Tracks stream in `playback_check.html` (manual) | Yes: the product owner played 3 tracks without problems | manual |
+
+**Done 2026-12-22** on Jamendo's 500 most popular tracks, run twice with the same result. Popular tracks are not a random sample of the catalogue.
+
+**For M1b:** seed the 2.0 and 2.5 licence versions, and decide whether to add the Free Art License.
 
 ## B. Analysis throughput, item 0.9
 
@@ -93,7 +97,7 @@ py -m uv run mm-ml spike datasets --deam-dir data/interim/deam --mtg-dir data/ra
 | The 87/40/56 discrepancy | **Resolved:** those counts (on 55,525 tracks) apply only to the official train/test splits, where a few tags are dropped. Use the full file's 95/41/59 for enrichment. |
 | Category files | genre 55,215 tracks; instrument 25,135; mood/theme 18,486 (59 tags, 119–1,657 tracks per tag) |
 | Most common mood/theme tags | happy, film, energetic, relaxing, emotional, melodic, dark, epic, dream, love |
-| Overlap with the spike A catalogue sample | _pending spike A (needs the Jamendo client ID)_ |
+| Overlap with the spike A catalogue sample | **191 of 500 (38.2%)** of Jamendo's most popular tracks are in MTG-Jamendo |
 | Download gotcha | Upstream `data/autotagging.tsv` is a symlink; a raw download is a 31-byte text file. The manifest points at the real file. |
 
 ## D. Terms re-verification, item 0.11
@@ -104,7 +108,7 @@ py -m uv run mm-ml spike datasets --deam-dir data/interim/deam --mtg-dir data/ra
 | DEAM manual (official PDF, dated 26 April 2018), §3 "Terms of Use" | 2026-12-21 | Confirmed: Creative Commons **BY-NC** "for non-profit work"; provided as is; cite the PLOS ONE paper. The manual's citation is the "under review" version; the published paper is Aljanaki, Yang & Soleymani (2017), PLOS ONE 12(3): e0173392. | Licence now verified from the official PDF, not a mirror |
 | MTG-Jamendo README, "License" | 2026-12-21 | Confirmed: code Apache-2.0; metadata **CC BY-NC-SA 4.0**; audio per-track CC; "solely for non-commercial research and academic use"; other use needs written authorisation from Jamendo S.A. | Tag counts resolved (see C) |
 
-**Open question for Jamendo (product owner to send, to api@jamendo.com):**
+**Open question for Jamendo (sent by the product owner on 2026-12-22, to api@jamendo.com; no answer yet):**
 
 > We are building a non-commercial music-discovery app on the Jamendo API. For tracks where `audiodownload_allowed` is true, may we download the audio temporarily, compute descriptors such as tempo and loudness, delete the audio straight away, and store only the descriptors?
 
@@ -127,7 +131,7 @@ The test split (258 of 1,802 songs, 129 artist groups) is frozen in `data/splits
 
 | Question | Go / No-go / Adjust | Rationale |
 |---|---|---|
-| Jamendo as the primary catalogue and playback source | _pending_ | |
-| Catalogue seed size | _pending_ | |
+| Jamendo as the primary catalogue and playback source | **Go** | 98% of popular tracks are usable and playback works. Two limits: the API is slow, so users must never wait on it (serve from our own database), and none of the 500 tracks lists Hindi or Punjabi as its language. |
+| Catalogue seed size | **2,000 to 5,000** (PRD range) | 5,000 tracks need 25 API requests and about 1.4 hours of analysis, once Jamendo allows analysis |
 | Analysis throughput acceptable (hours for the seed) | **Go** | About 1.4 hours for 5,000 tracks on 8 processes; run it as an offline batch |
 | DEAM grouping strategy | **Go** | Group by linked artist credits: 904 groups, 100% coverage, no artist on both sides |

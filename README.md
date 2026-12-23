@@ -2,7 +2,7 @@
 
 **Mood-aware discovery of independent music: transparent recommendations, honest music intelligence, private wellbeing insights.**
 
-> **Status: milestone M0 nearly complete (2026-12-22).** The skeleton exists: API health endpoints, baseline migration, web shell, CI, ADRs and the data tooling. Song search and song reports are the first product feature. The first emotion models are trained and compared for research only: they work on 45-second excerpts, but **not yet for valence on full songs** ([EXP-B1](docs/experiments/EXP-B1.md)). The catalogue spike waits on a Jamendo client ID ([SPIKE-M0](docs/experiments/SPIKE-M0.md)).
+> **Status: milestone M0 nearly complete (2026-12-22).** The skeleton exists: API health endpoints, baseline migration, web shell, CI, ADRs and the data tooling. Song search and song reports are the first product feature. The first emotion models are trained and compared for research only: they work on 45-second excerpts, but **not yet for valence on full songs** ([EXP-B1](docs/experiments/EXP-B1.md)). The data checks are done ([SPIKE-M0](docs/experiments/SPIKE-M0.md)).
 
 ---
 
@@ -116,6 +116,8 @@ An import prints its report as JSON and stores it in `catalog.ingestion_runs`. J
 | Spike A, Jamendo catalogue (your own client ID in `.env`) | `uv run --env-file .env mm-ml spike catalogue --total 500` |
 | Spike B, analysis throughput | `uv run mm-ml spike analyse <folder of permitted audio>` |
 | Spike C, DEAM / MTG-Jamendo checks | `uv run mm-ml spike datasets --deam-dir ... --mtg-dir ...` |
+| M1a: song coverage in MusicBrainz and AcousticBrainz | `uv run mm-ml spike coverage` |
+| M1a: local song search on the MusicBrainz canonical dump | `uv run mm-ml spike song-index <canonical_musicbrainz_data.csv> <songs.db>` · `uv run mm-ml spike song-search <songs.db>` |
 | R1: freeze the DEAM test split, mean baseline | `uv run mm-ml r1 split --deam-dir ...` · `uv run mm-ml r1 baseline-mean --deam-dir ...` |
 | R1: extract features, train, compare | `uv run mm-ml r1 features <audio folder>` · `uv run mm-ml r1 train --deam-dir ... --model svr` · `uv run mm-ml r1 compare` |
 

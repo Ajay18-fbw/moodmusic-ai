@@ -23,5 +23,5 @@ The product owner wants users to search for mainstream songs (for example by Ari
 
 ## Open checks
 
-- AcousticBrainz coverage of Hindi, Punjabi and English songs is not measured. MetaBrainz no longer stands behind its accuracy, and DATA_SOURCES.md currently limits it to research use; showing it to users needs a review.
-- MusicBrainz allows about one request per second, so search needs caching or a local copy of the data.
+- AcousticBrainz: **measured 2026-12-22** ([SPIKE-M1A](../experiments/SPIKE-M1A.md)). It covers 23 of 51 well-known songs, only 2 of 17 Punjabi ones and none from 2022 on, and some moods are plainly wrong. Recommendation: do not show its moods.
+- MusicBrainz knew all 51 songs, but its live API refused more than half of our requests. Recommendation: search a local copy of its CC0 canonical metadata (2 GB) and use the API only for details such as the year.
