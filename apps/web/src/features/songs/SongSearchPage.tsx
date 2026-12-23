@@ -1,6 +1,7 @@
 import { Link, useSearchParams } from "react-router";
 
 import type { SongSearchResponse, SongSummary } from "../../api/client";
+import { DiscoverTabs } from "../../components/DiscoverTabs";
 import { useSongSearch } from "./api";
 import { SongProblem, StaleNotice } from "./SongProblem";
 import { SongSearchForm } from "./SongSearchForm";
@@ -74,6 +75,7 @@ export function SongSearchPage() {
 
   return (
     <div className="flex flex-col gap-8">
+      <DiscoverTabs />
       <header className="flex flex-col gap-3">
         <h1 className="font-display text-4xl font-semibold tracking-tight">Find a song</h1>
         <p className="max-w-prose text-fg-muted">Pick a song to read its report.</p>
