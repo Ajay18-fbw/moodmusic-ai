@@ -5,6 +5,7 @@ import { ApiError, type FactSource, type SongReportResponse } from "../../api/cl
 import { Icon } from "../../components/Icon";
 import { useSongReport } from "./api";
 import { formatDate, formatDuration } from "./format";
+import { ListenerMoodSection } from "./ListenerMood";
 import { openInLinks } from "./openIn";
 import { SongProblem, StaleNotice } from "./SongProblem";
 import { useDocumentTitle } from "./useDocumentTitle";
@@ -81,21 +82,6 @@ function Facts({ report }: { report: SongReportResponse }) {
   );
 }
 
-function ListenerMood({ message }: { message: string }) {
-  return (
-    <section aria-labelledby="mood-heading" className="flex flex-col gap-3 rounded-2xl border border-line bg-surface p-5">
-      <h2 id="mood-heading" className="font-display text-2xl font-semibold">
-        How listeners say it feels
-      </h2>
-      <p className="font-medium first-letter:uppercase">{message}</p>
-      <p className="max-w-prose text-sm text-fg-muted">
-        This will come from listeners&rsquo; ratings, which need accounts. Until then we show no mood
-        instead of guessing one.
-      </p>
-    </section>
-  );
-}
-
 function OpenIn({ title, artist }: { title: string; artist: string | null }) {
   return (
     <section aria-labelledby="open-heading" className="flex flex-col gap-3">
@@ -144,7 +130,7 @@ function Report({ report }: { report: SongReportResponse }) {
         <StaleNotice notice={report.notice} />
       </header>
       <Facts report={report} />
-      <ListenerMood message={report.listener_mood.message} />
+      <ListenerMoodSection report={report} />
       {title && <OpenIn title={title} artist={artist} />}
     </article>
   );

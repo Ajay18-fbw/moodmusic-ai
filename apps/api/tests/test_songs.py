@@ -106,7 +106,7 @@ def musicbrainz() -> FakeMusicBrainz:
 
 @pytest.fixture
 def client(database: str, musicbrainz: FakeMusicBrainz) -> Iterator[TestClient]:
-    execute(database, "TRUNCATE catalog.report_songs, catalog.song_search_cache")
+    execute(database, "TRUNCATE catalog.report_songs, catalog.song_search_cache CASCADE")
     app = create_app(settings_for(database), musicbrainz_transport=httpx.MockTransport(musicbrainz))
     with TestClient(app, raise_server_exceptions=False) as test_client:
         yield test_client
@@ -261,7 +261,11 @@ def test_every_known_fact_names_its_source(client: TestClient) -> None:
     assert body["listener_mood"] == {
         "status": "not_enough_data",
         "message": "not enough data yet",
+        "rating_count": 0,
+        "min_ratings": 5,
+        "moods": [],
     }
+    assert body["your_mood_rating"] is None
 
 
 @pytest.mark.db

@@ -81,7 +81,8 @@ export const sections: readonly Section[] = [
     icon: "settings",
     inBottomBar: false,
     milestone: "M2",
-    summary: "Account, preferences, and Privacy & data: consents, export and deletion.",
+    summary:
+      "Your account works now. Preferences and Privacy & data (consents, export and deletion) are still to come.",
   },
 ];
 

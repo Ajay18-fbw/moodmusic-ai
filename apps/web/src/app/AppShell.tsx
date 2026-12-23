@@ -1,6 +1,7 @@
 import { NavLink, Outlet } from "react-router";
 
 import { Icon } from "../components/Icon";
+import { AccountLink } from "../features/account/AccountLink";
 import { PlayerBar } from "../features/player/PlayerBar";
 import { PlayerProvider } from "../features/player/PlayerProvider";
 import { sections } from "./sections";
@@ -43,9 +44,15 @@ export function AppShell() {
               </NavLink>
             ))}
           </nav>
+          <div className="mt-auto">
+            <AccountLink />
+          </div>
         </aside>
 
         <div className="flex min-h-dvh flex-col">
+          <div className="flex justify-end px-2 pt-2 lg:hidden">
+            <AccountLink />
+          </div>
           <main id="main" tabIndex={-1} className="mx-auto w-full max-w-5xl flex-1 px-4 pt-8 pb-56 outline-none sm:px-6 lg:px-10 lg:pb-36">
             <Outlet />
           </main>

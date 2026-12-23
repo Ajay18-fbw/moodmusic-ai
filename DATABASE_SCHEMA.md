@@ -60,6 +60,8 @@ erDiagram
 
 ## 3. `identity` schema
 
+`users` and `auth_sessions` are created in migration `0005_accounts`, with `ops.audit_events`. The other tables come with the features that use them.
+
 ```sql
 CREATE TABLE identity.users (
   id                     uuid PRIMARY KEY,
@@ -84,6 +86,7 @@ CREATE TABLE identity.auth_sessions (
   id                  uuid PRIMARY KEY,
   user_id             uuid NOT NULL REFERENCES identity.users(id) ON DELETE CASCADE,
   family_id           uuid NOT NULL,                 -- all rotations of one login share a family
+  family_started_at   timestamptz NOT NULL,          -- sign-in time; a session ends 90 days later
   refresh_token_hash  bytea NOT NULL UNIQUE,         -- SHA-256 of 256-bit random token
   user_agent_summary  text CHECK (char_length(user_agent_summary) <= 120),  -- "Firefox on Windows"
   issued_at           timestamptz NOT NULL DEFAULT now(),
@@ -342,7 +345,7 @@ CREATE TABLE catalog.song_search_cache (
 CREATE INDEX song_search_cache_retrieved_idx ON catalog.song_search_cache (retrieved_at);
 ```
 
-- **Key:** the MusicBrainz ID is the primary key instead of a UUIDv7, so any search source leads to the same song. `merged_into` keeps old IDs working after a merge. Listener ratings (M2) will reference the surviving row.
+- **Key:** the MusicBrainz ID is the primary key instead of a UUIDv7, so any search source leads to the same song. `merged_into` keeps old IDs working after a merge. Listener ratings (section 7) are written to the surviving row and read from every merged one.
 - **NULL means "the source does not say"**, and the API shows "not enough data yet".
 - **Every fact in a row has the same source**, named in `source`. The value list is extended by migration.
 - **Incomplete rows** come from sources without every field (the MusicBrainz canonical dump has no release year). They never overwrite a complete row.
@@ -491,6 +494,24 @@ CREATE TABLE wellbeing.daily_logs (
 ---
 
 ## 7. `activity` schema (plays, feedback, library)
+
+Built so far: `song_mood_ratings` (migration `0006_song_mood_ratings`).
+
+```sql
+-- One-tap mood of a report song (FR-REP-03). It describes the song, not the user (ADR-007).
+CREATE TABLE activity.song_mood_ratings (
+  user_id      uuid NOT NULL REFERENCES identity.users(id) ON DELETE CASCADE,
+  song_mbid    uuid NOT NULL REFERENCES catalog.report_songs(mbid),
+  mood         text NOT NULL CHECK (mood IN ('happy','sad','calm','energetic')),
+  data_origin  text NOT NULL DEFAULT 'real' CHECK (data_origin IN ('real','demo')),
+  created_at   timestamptz NOT NULL DEFAULT now(),
+  updated_at   timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, song_mbid)
+);
+CREATE INDEX song_mood_ratings_song_idx ON activity.song_mood_ratings (song_mbid);
+```
+
+When MusicBrainz merges two recordings, their ratings are counted together through `report_songs.merged_into`: the latest rating of each listener counts.
 
 ```sql
 CREATE TABLE activity.listening_sessions (
@@ -730,7 +751,7 @@ Every table below is included in `GET /me/export` and is purged on account delet
 | `wellbeing.mood_checkins` (notes decrypted for the owner) | yes | cascade delete | **delete** |
 | `wellbeing.daily_logs` | yes | cascade delete | **delete** |
 | `activity.listening_sessions`, `activity.plays` | yes | cascade delete | n/a |
-| `activity.feedback_events`, `activity.track_ratings` | yes | cascade delete | `fit_rating` events kept (not wellbeing data) |
+| `activity.feedback_events`, `activity.track_ratings`, `activity.song_mood_ratings` | yes | cascade delete | `fit_rating` events kept (not wellbeing data) |
 | `activity.library_tracks`, `activity.playlists`, `activity.playlist_tracks` | yes | cascade delete | n/a |
 | `reco.recommendation_requests` / `items` | yes (last 180 days) | With `product_analytics` granted: **de-identify** (`user_id`, `checkin_id`, `target_*` set to NULL). Otherwise: delete. | `checkin_id`, `target_*` set to NULL |
 | `reco.user_taste_profiles` | yes | cascade delete | n/a |
@@ -750,9 +771,9 @@ Every table below is included in `GET /me/export` and is purged on account delet
 | Mood check-ins, daily logs | Until the user deletes them, withdraws consent (+30 days), or deletes the account | User action / `purge_wellbeing_requests` job |
 | Plays, feedback, library, playlists | Life of the account, or until the user deletes them | User action / cascade |
 | Recommendation logs | Identifiable for 180 days. After that: if the user granted `product_analytics`, de-identified (`user_id`, `checkin_id`, `target_*` set to NULL) and kept for 24 months for offline evaluation, then deleted. Otherwise deleted at 180 days ([SECURITY_AND_PRIVACY.md](SECURITY_AND_PRIVACY.md) §5.1). | `deidentify_reco_logs` and `expire_reco_logs` jobs |
-| Auth sessions | 30-day expiry. Rows deleted 30 days after expiry or revocation. | `cleanup_sessions` job |
+| Auth sessions | 30-day expiry. Rows deleted 30 days after expiry or revocation. | Until a scheduler exists: the user's old rows go at each sign-in. Later: `cleanup_sessions` job |
 | One-time tokens | Expire in 1 hour. Deleted after 7 days. | `cleanup_tokens` job |
-| Audit events | 12 months, pseudonymous actor | `expire_audit_events` job |
+| Audit events | 12 months, pseudonymous actor | Until a scheduler exists: when a new event is written. Later: `expire_audit_events` job |
 | Export artefacts | 7 days, private bucket, signed URL | Object lifecycle rule |
 | Companion conversations (V2) | 30 days by default. User can delete sooner. | `expire_companion` job |
 | Application logs | 30 days, contain no personal data | Log platform setting |

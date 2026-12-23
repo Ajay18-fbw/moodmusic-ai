@@ -8,6 +8,8 @@ from uuid import UUID
 
 from pydantic import BaseModel
 
+from moodmusic_api.modules.feedback.schemas import ListenerMood, listener_mood
+from moodmusic_api.modules.feedback.service import MoodSummary, SongMood
 from moodmusic_api.modules.songs.repository import StoredSong
 from moodmusic_api.modules.songs.service import Freshness, ReportOutcome, SearchOutcome
 
@@ -72,19 +74,13 @@ class SongFactsResponse(BaseModel):
     duration_ms: NumberFact
 
 
-class ListenerMood(BaseModel):
-    """Listener ratings arrive with accounts (M2)."""
-
-    status: Literal["not_enough_data"]
-    message: str
-
-
 class SongReportResponse(BaseModel):
     mbid: UUID
     artists: list[SongArtist]
     version: str | None
     facts: SongFactsResponse
     listener_mood: ListenerMood
+    your_mood_rating: SongMood | None
     freshness: Freshness
     notice: Notice | None
 
@@ -98,7 +94,7 @@ def search_response(outcome: SearchOutcome) -> SongSearchResponse:
     )
 
 
-def report_response(outcome: ReportOutcome) -> SongReportResponse:
+def report_response(outcome: ReportOutcome, moods: MoodSummary) -> SongReportResponse:
     song = outcome.song.facts
     source = _source(outcome.song)
     return SongReportResponse(
@@ -112,7 +108,8 @@ def report_response(outcome: ReportOutcome) -> SongReportResponse:
             first_release_year=_number(_year(song.first_release_date), source),
             duration_ms=_number(song.duration_ms, source),
         ),
-        listener_mood=ListenerMood(status="not_enough_data", message=NOT_ENOUGH_DATA),
+        listener_mood=listener_mood(moods),
+        your_mood_rating=moods.your_mood,
         freshness=outcome.freshness,
         notice=_notice(outcome.freshness),
     )

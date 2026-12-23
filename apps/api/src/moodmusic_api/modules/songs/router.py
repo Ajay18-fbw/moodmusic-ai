@@ -5,7 +5,9 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Request
 
-from moodmusic_api.core.access import require_catalogue_access
+from moodmusic_api.core.access import OptionalUser, require_catalogue_access
+from moodmusic_api.modules.feedback.router import get_song_moods
+from moodmusic_api.modules.feedback.service import SongMoodService
 from moodmusic_api.modules.songs.schemas import (
     SongReportResponse,
     SongSearchResponse,
@@ -36,6 +38,7 @@ def get_song_service(request: Request) -> SongService:
 
 
 Service = Annotated[SongService, Depends(get_song_service)]
+SongMoods = Annotated[SongMoodService, Depends(get_song_moods)]
 
 
 @router.get(
@@ -52,8 +55,12 @@ async def search_songs(
 @router.get(
     "/{mbid}/report",
     response_model=SongReportResponse,
-    summary="Report on one song: facts with their sources",
+    summary="Report on one song: facts with their sources, and how listeners say it feels",
     responses={404: {"description": "MusicBrainz has no such recording (problem details)"}},
 )
-async def song_report(service: Service, mbid: UUID) -> SongReportResponse:
-    return report_response(await service.report(mbid))
+async def song_report(
+    service: Service, moods: SongMoods, user: OptionalUser, mbid: UUID
+) -> SongReportResponse:
+    outcome = await service.report(mbid)
+    summary = await moods.summary(outcome.song.facts.mbid, user.user_id if user else None)
+    return report_response(outcome, summary)

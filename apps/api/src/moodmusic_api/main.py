@@ -11,16 +11,24 @@ from contextlib import asynccontextmanager
 import httpx
 from fastapi import FastAPI
 
+from moodmusic_api.core.access_tokens import AccessTokens, Pseudonyms
 from moodmusic_api.core.config import Settings, get_settings
 from moodmusic_api.core.db import create_engine
 from moodmusic_api.core.errors import register_exception_handlers
 from moodmusic_api.core.logging import configure_logging, get_logger
 from moodmusic_api.core.middleware import RequestContextMiddleware
+from moodmusic_api.core.ratelimit import FailureBackoff, RateLimiter
 from moodmusic_api.modules.catalog.queries import CatalogQueries
 from moodmusic_api.modules.catalog.router import router as catalog_router
+from moodmusic_api.modules.feedback.router import router as feedback_router
+from moodmusic_api.modules.feedback.service import SongMoodService
+from moodmusic_api.modules.identity.passwords import Passwords
+from moodmusic_api.modules.identity.router import auth_router, me_router
+from moodmusic_api.modules.identity.service import IdentityService
 from moodmusic_api.modules.ops.router import router as ops_router
 from moodmusic_api.modules.playback.router import router as playback_router
 from moodmusic_api.modules.playback.service import PlaybackService
+from moodmusic_api.modules.privacy.audit import AuditLog
 from moodmusic_api.modules.songs.repository import SongRepository
 from moodmusic_api.modules.songs.router import router as songs_router
 from moodmusic_api.modules.songs.service import SongService
@@ -36,8 +44,9 @@ def create_app(
     *,
     musicbrainz_transport: httpx.AsyncBaseTransport | None = None,
     jamendo_transport: httpx.AsyncBaseTransport | None = None,
+    passwords: Passwords | None = None,
 ) -> FastAPI:
-    """Build the app. The transports let tests replace the network."""
+    """Build the app. Tests replace the networks and use cheaper password hashing."""
     settings = settings or get_settings()
     configure_logging(level=settings.log_level, json=settings.log_json)
     log = get_logger(__name__)
@@ -54,6 +63,18 @@ def create_app(
         # A local search index replaces `search` here; lookups stay with MusicBrainz.
         app.state.songs = SongService(
             repository=SongRepository(app.state.engine), search=musicbrainz, lookup=musicbrainz
+        )
+        limiter = RateLimiter()
+        app.state.song_moods = SongMoodService(
+            engine=app.state.engine, songs=app.state.songs, limiter=limiter
+        )
+        app.state.identity = IdentityService(
+            engine=app.state.engine,
+            passwords=passwords or Passwords(),
+            access_tokens=app.state.access_tokens,
+            audit=AuditLog(Pseudonyms.from_settings(settings)),
+            limiter=limiter,
+            backoff=FailureBackoff(),
         )
         jamendo_client = httpx.AsyncClient(
             transport=jamendo_transport, headers={"User-Agent": f"moodmusic/{settings.version}"}
@@ -87,11 +108,18 @@ def create_app(
         redoc_url=None,
     )
     app.state.settings = settings
+    app.state.access_tokens = AccessTokens.from_settings(settings)
 
     register_exception_handlers(app)
     app.add_middleware(RequestContextMiddleware, max_body_bytes=settings.max_body_bytes)
     app.include_router(ops_router, prefix=API_PREFIX)
-    app.include_router(songs_router, prefix=API_PREFIX)
-    app.include_router(catalog_router, prefix=API_PREFIX)
-    app.include_router(playback_router, prefix=API_PREFIX)
+    for router in (
+        auth_router,
+        me_router,
+        songs_router,
+        feedback_router,
+        catalog_router,
+        playback_router,
+    ):
+        app.include_router(router, prefix=API_PREFIX)
     return app

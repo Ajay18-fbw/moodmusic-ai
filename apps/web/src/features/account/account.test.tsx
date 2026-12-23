@@ -1,0 +1,263 @@
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { apiGet, type SongMood, type SongReportResponse } from "../../api/client";
+import { App } from "../../app/App";
+import { expectNoAxeViolations } from "../../test/axe";
+import { restoreSession, signOut } from "./session";
+
+const MBID = "11111111-1111-4111-8111-111111111111";
+const USER = {
+  id: "44444444-4444-4444-8444-444444444444",
+  email: "sam@example.com",
+  display_name: "Sam",
+  timezone: "UTC",
+  onboarding_completed: false,
+};
+const source = {
+  name: "musicbrainz" as const,
+  label: "MusicBrainz" as const,
+  url: "https://musicbrainz.org",
+  retrieved_at: "2026-12-22T12:00:00Z",
+};
+const missing = { status: "not_enough_data", value: null, message: "not enough data yet", source: null } as const;
+
+/** A small stand-in for the API: one account, one song, tokens that can expire. */
+class FakeApi {
+  hasCookie = false;
+  token = 0;
+  yours: SongMood | null = null;
+  others = { happy: 0, sad: 1, calm: 3, energetic: 0 };
+  fail: Record<string, Response> = {};
+  calls: string[] = [];
+  bodies: unknown[] = [];
+
+  handle = async (url: string, init: RequestInit = {}): Promise<Response> => {
+    const path = url.replace("/api/v1", "");
+    const call = `${init.method ?? "GET"} ${path}`;
+    this.calls.push(call);
+    if (init.body) this.bodies.push(JSON.parse(init.body as string));
+    const failure = this.fail[call];
+    if (failure) {
+      delete this.fail[call];
+      return failure;
+    }
+    const headers = init.headers as Record<string, string>;
+    if (path.startsWith("/auth/re") || path === "/auth/login") {
+      if (path === "/auth/refresh") {
+        expect(headers["X-Requested-With"]).toBe("moodmusic");
+        if (!this.hasCookie) return problem(401);
+      }
+      this.hasCookie = true;
+      this.token += 1;
+      return json({ user: USER, access_token: `token-${this.token}`, token_type: "Bearer", expires_in: 900 });
+    }
+    if (path === "/auth/logout") {
+      this.hasCookie = false;
+      return new Response(null, { status: 204 });
+    }
+    const isSignedIn = headers.Authorization === `Bearer token-${this.token}`;
+    if (headers.Authorization && !isSignedIn) return problem(401);
+    if (path.endsWith("/mood-rating")) {
+      if (!isSignedIn) return problem(401);
+      this.yours = init.method === "PUT" ? (JSON.parse(init.body as string) as { mood: SongMood }).mood : null;
+      return json({ your_mood_rating: this.yours, listener_mood: this.summary() });
+    }
+    if (path.endsWith("/report")) return json(this.report(isSignedIn));
+    return problem(404);
+  };
+
+  expireToken() {
+    this.token += 1;
+  }
+
+  private summary(): SongReportResponse["listener_mood"] {
+    const counts = { ...this.others };
+    if (this.yours) counts[this.yours] += 1;
+    const total = Object.values(counts).reduce((sum, count) => sum + count, 0);
+    const isKnown = total >= 5;
+    return {
+      status: isKnown ? "known" : "not_enough_data",
+      message: isKnown ? null : "not enough data yet",
+      rating_count: total,
+      min_ratings: 5,
+      moods: isKnown ? (Object.keys(counts) as SongMood[]).map((mood) => ({ mood, count: counts[mood] })) : [],
+    };
+  }
+
+  private report(isSignedIn: boolean): SongReportResponse {
+    return {
+      mbid: MBID,
+      artists: [],
+      version: null,
+      facts: {
+        title: { status: "known", value: "Example Song", message: null, source },
+        artist: missing,
+        album: missing,
+        first_release_year: missing,
+        duration_ms: missing,
+      },
+      listener_mood: this.summary(),
+      your_mood_rating: isSignedIn ? this.yours : null,
+      freshness: "live",
+      notice: null,
+    };
+  }
+}
+
+function json(body: unknown, status = 200, headers: Record<string, string> = {}) {
+  return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", ...headers } });
+}
+
+function problem(status: number, extra: Record<string, unknown> = {}, headers: Record<string, string> = {}) {
+  return json({ type: "https://moodmusic.app/problems/x", title: "Problem", status, ...extra }, status, headers);
+}
+
+let api: FakeApi;
+
+function openApp(path: string) {
+  window.history.replaceState(null, "", path);
+  return render(<App />);
+}
+
+beforeEach(() => {
+  api = new FakeApi();
+  vi.stubGlobal("fetch", vi.fn(api.handle));
+});
+
+afterEach(async () => {
+  await signOut(); // the session outlives a test, because it belongs to the page
+  vi.unstubAllGlobals();
+  window.history.replaceState(null, "", "/");
+});
+
+describe("rating a song", () => {
+  it("leads a visitor from the report through sign-up back to a one-tap rating", async () => {
+    const user = userEvent.setup();
+    const { container } = openApp(`/songs/${MBID}`);
+
+    expect(await screen.findByText(/4 ratings so far/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Calm" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("link", { name: "Create an account" }));
+
+    await expectNoAxeViolations(container);
+    await user.type(screen.getByLabelText("Email"), "sam@example.com");
+    await user.type(screen.getByLabelText("Password"), "plum lantern gravel");
+    await user.click(screen.getByLabelText("I am 18 or older"));
+    await user.click(screen.getByRole("button", { name: "Create account" }));
+
+    const calm = await screen.findByRole("button", { name: "Calm" });
+    expect(api.bodies[0]).toMatchObject({ email: "sam@example.com", display_name: null, age_confirmed: true });
+    await user.click(calm);
+    expect(await screen.findByText("Source: 5 ratings by MoodMusic listeners.")).toBeInTheDocument();
+    expect(calm).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getAllByRole("listitem").map((item) => item.textContent)).toEqual(
+      expect.arrayContaining(["Happy0", "Energetic0", "Calm4", "Sad1"]),
+    );
+    await expectNoAxeViolations(container);
+
+    await user.click(screen.getByRole("button", { name: "Remove my rating" }));
+    expect(await screen.findByText(/4 ratings so far/)).toBeInTheDocument();
+    expect(calm).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("takes the tap back when saving fails", async () => {
+    const user = userEvent.setup();
+    api.hasCookie = true;
+    await restoreSession();
+    openApp(`/songs/${MBID}`);
+    const sad = await screen.findByRole("button", { name: "Sad" });
+    api.fail[`PUT /songs/${MBID}/mood-rating`] = problem(503);
+    await user.click(sad);
+    expect(await screen.findByText("Your rating was not saved. Try again.")).toBeInTheDocument();
+    expect(sad).toHaveAttribute("aria-pressed", "false");
+  });
+});
+
+describe("session", () => {
+  it("restores the user on a page load before asking for anything else", async () => {
+    api.hasCookie = true;
+    api.yours = "sad";
+    void restoreSession();
+    openApp(`/songs/${MBID}`);
+    expect(await screen.findByRole("button", { name: "Sad" })).toHaveAttribute("aria-pressed", "true");
+    expect(api.calls).toEqual(["POST /auth/refresh", `GET /songs/${MBID}/report`]);
+    expect(screen.getAllByRole("link", { name: /Account: ?Sam/ })[0]).toHaveAttribute("href", "/settings");
+  });
+
+  it("renews an expired token once for requests made together", async () => {
+    api.hasCookie = true;
+    await restoreSession();
+    api.expireToken();
+    api.calls = [];
+    await Promise.all([apiGet(`/songs/${MBID}/report`), apiGet(`/songs/${MBID}/report`)]);
+    expect(api.calls.filter((call) => call === "POST /auth/refresh")).toHaveLength(1);
+    expect(api.calls).toHaveLength(5);
+  });
+
+  it("carries on as a visitor when the session has ended", async () => {
+    api.hasCookie = true;
+    await restoreSession();
+    openApp(`/songs/${MBID}`);
+    await screen.findByRole("button", { name: "Sad" });
+    api.expireToken();
+    api.hasCookie = false;
+    await userEvent.click(screen.getByRole("button", { name: "Sad" }));
+    expect(await screen.findByRole("link", { name: "Create an account" })).toBeInTheDocument();
+  });
+
+  it("signs out from Settings, and says so if that failed", async () => {
+    const user = userEvent.setup();
+    api.hasCookie = true;
+    await restoreSession();
+    const { container } = openApp("/settings");
+    api.fail["POST /auth/logout"] = problem(503);
+    await user.click(screen.getByRole("button", { name: "Sign out" }));
+    expect(await screen.findByText(/you are still signed in/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Sign out" }));
+    expect(await screen.findByText("You are not signed in.")).toBeInTheDocument();
+    await expectNoAxeViolations(container);
+  });
+});
+
+describe("forms", () => {
+  async function trySignIn() {
+    const user = userEvent.setup();
+    const form = screen.getByRole("main");
+    await user.type(within(form).getByLabelText("Email"), "sam@example.com");
+    await user.type(within(form).getByLabelText("Password"), "wrong password");
+    await user.click(within(form).getByRole("button", { name: "Sign in" }));
+  }
+
+  it("explains a refused sign-in and keeps what was typed", async () => {
+    const { container } = openApp("/sign-in");
+    api.fail["POST /auth/login"] = problem(401, { detail: "The email or the password is wrong." });
+    await trySignIn();
+    expect(await screen.findByRole("alert")).toHaveTextContent("The email or the password is wrong.");
+    expect(screen.getByLabelText("Email")).toHaveValue("sam@example.com");
+    await expectNoAxeViolations(container);
+  });
+
+  it("says how long to wait after too many attempts", async () => {
+    openApp("/sign-in");
+    api.fail["POST /auth/login"] = problem(429, {}, { "retry-after": "42" });
+    await trySignIn();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Try again in 42 seconds.");
+  });
+
+  it("shows a refused password next to its field", async () => {
+    const user = userEvent.setup();
+    openApp("/sign-up");
+    const message = "This password is too easy to guess.";
+    api.fail["POST /auth/register"] = problem(422, {
+      errors: [{ loc: ["body", "password"], msg: message, code: "password_too_common" }],
+    });
+    await user.type(screen.getByLabelText("Email"), "sam@example.com");
+    await user.type(screen.getByLabelText("Password"), "password1234");
+    await user.click(screen.getByLabelText("I am 18 or older"));
+    await user.click(screen.getByRole("button", { name: "Create account" }));
+    await waitFor(() => expect(screen.getByLabelText("Password")).toBeInvalid());
+    expect(screen.getByLabelText("Password")).toHaveAccessibleDescription(expect.stringContaining(message));
+  });
+});

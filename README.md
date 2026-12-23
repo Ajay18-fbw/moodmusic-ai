@@ -2,7 +2,7 @@
 
 **Mood-aware discovery of independent music: transparent recommendations, honest music intelligence, private wellbeing insights.**
 
-> **Status: milestone M0 nearly complete (2026-12-22).** The skeleton exists: API health endpoints, baseline migration, web shell, CI, ADRs and the data tooling. Song search and song reports are the first product feature. The first emotion models are trained and compared for research only: they work on 45-second excerpts, but **not yet for valence on full songs** ([EXP-B1](docs/experiments/EXP-B1.md)). The data checks are done ([SPIKE-M0](docs/experiments/SPIKE-M0.md)).
+> **Status: milestone M0 nearly complete (2026-12-22).** The skeleton exists: API health endpoints, baseline migration, web shell, CI, ADRs and the data tooling. Song search and song reports are the first product feature, followed by accounts and one-tap song mood ratings. The first emotion models are trained and compared for research only: they work on 45-second excerpts, but **not yet for valence on full songs** ([EXP-B1](docs/experiments/EXP-B1.md)). The data checks are done ([SPIKE-M0](docs/experiments/SPIKE-M0.md)).
 
 ---
 
@@ -107,7 +107,7 @@ Needs a migrated database and your own Jamendo client ID in `.env`. It stores me
 
 An import prints its report as JSON and stores it in `catalog.ingestion_runs`. Jamendo can take over a minute to answer.
 
-Imported tracks are at `/discover/music`. The API needs the same client ID to play them, and `MM_DEV_OPEN_CATALOGUE=true` until accounts ship. The browser streams the audio straight from Jamendo; nothing is saved.
+Imported tracks are at `/discover/music`. The API needs the same client ID to play them, and you need to be signed in, unless `MM_DEV_OPEN_CATALOGUE=true`. The browser streams the audio straight from Jamendo; nothing is saved.
 
 ### Data and ML tooling (`mm-ml`)
 

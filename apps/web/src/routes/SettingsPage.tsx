@@ -1,5 +1,6 @@
 import { useApiVersion } from "../api/status";
-import { PlannedPage } from "./PlannedPage";
+import { sectionByPath } from "../app/sections";
+import { AccountSection } from "../features/account/AccountSection";
 
 function ApiStatus() {
   const version = useApiVersion();
@@ -26,14 +27,20 @@ function ApiStatus() {
 }
 
 export function SettingsPage() {
+  const section = sectionByPath("/settings");
   return (
-    <PlannedPage path="/settings">
+    <div className="flex flex-col gap-6">
+      <header className="flex flex-col gap-3">
+        <h1 className="font-display text-4xl font-semibold tracking-tight">{section.label}</h1>
+        <p className="max-w-prose text-fg-muted">{section.summary}</p>
+      </header>
+      <AccountSection />
       <section aria-labelledby="build-heading" className="flex flex-col gap-3 rounded-2xl border border-line bg-surface p-5">
         <h2 id="build-heading" className="font-display text-xl font-semibold">
           About this build
         </h2>
         <ApiStatus />
       </section>
-    </PlannedPage>
+    </div>
   );
 }

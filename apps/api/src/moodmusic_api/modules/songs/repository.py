@@ -51,6 +51,22 @@ class SongRepository:
                 mbid = row["merged_into"]
         return None
 
+    async def recording_ids(self, mbid: UUID) -> list[UUID]:
+        """The surviving recording's ID, then every ID merged into it. Empty if unknown."""
+        song = await self.get_song(mbid)
+        if song is None:
+            return []
+        survivor = song.facts.mbid
+        family = sa.select(sa.literal(survivor, sa.Uuid()).label("mbid")).cte(
+            "family", recursive=True
+        )
+        family = family.union(
+            sa.select(report_songs.c.mbid).join(family, report_songs.c.merged_into == family.c.mbid)
+        )
+        async with self._transaction() as conn:
+            found = (await conn.execute(sa.select(family.c.mbid))).scalars().all()
+        return [survivor, *(other for other in found if other != survivor)]
+
     async def save_song(self, song: SongFacts, *, requested: UUID, retrieved_at: datetime) -> None:
         """Store looked-up facts. If `requested` was merged into this song, remember that."""
         async with self._transaction() as conn:
