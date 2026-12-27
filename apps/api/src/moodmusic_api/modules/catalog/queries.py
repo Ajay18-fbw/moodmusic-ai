@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from collections.abc import AsyncIterator, Mapping
+from collections.abc import AsyncIterator, Iterable, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import date
@@ -18,6 +18,8 @@ from moodmusic_api.core.errors import ServiceUnavailableError
 
 # How alike a title or artist must be to count as a spelling mistake (0..1, pg_trgm).
 FUZZY_THRESHOLD = 0.45
+# Shorter words are one letter away from too many others: "singh" is not a misspelt "sing".
+MIN_RESPELT_LENGTH = 5
 
 
 @dataclass(frozen=True, slots=True)
@@ -83,6 +85,20 @@ JOIN LATERAL (
 ) s ON true
 """
 _LISTED = "t.status = 'active' AND s.status = 'active'"
+# Ranks the matches before `_SELECT` reads their details, because a short search matches thousands.
+_HITS = """
+WITH hits AS MATERIALIZED (
+  SELECT ts.track_id, ts.document @@ query AS has_every_word,
+         ts_rank(ts.document, query) + word_similarity(:folded, ts.title_artist) AS score
+  FROM catalog.track_search ts CROSS JOIN to_tsquery('simple', :tsquery) AS query
+  WHERE (ts.document @@ query OR :folded <% ts.title_artist)
+    AND EXISTS (SELECT 1 FROM catalog.tracks t WHERE t.id = ts.track_id AND t.status = 'active')
+    AND EXISTS (SELECT 1 FROM catalog.track_sources s
+                WHERE s.track_id = ts.track_id AND s.status = 'active')
+  ORDER BY has_every_word DESC, score DESC, ts.track_id
+  LIMIT :limit OFFSET :offset
+)
+"""
 # IDs are time-ordered, so this is import order: for a first import, Jamendo's popularity order.
 _IMPORT_ORDER = "t.id"
 
@@ -108,45 +124,84 @@ class CatalogQueries:
         where: str,
         limit: int,
         offset: int,
-        join: str = "",
-        order: str = _IMPORT_ORDER,
         **params: Any,
     ) -> Page:
         # Only constants from this module are joined into the SQL. Values are bound parameters.
-        sql = f"{_SELECT} {join} WHERE {_LISTED} AND {where} ORDER BY {order} LIMIT :limit OFFSET :offset"
+        sql = (
+            f"{_SELECT} WHERE {_LISTED} AND {where} "
+            f"ORDER BY {_IMPORT_ORDER} LIMIT :limit OFFSET :offset"
+        )
         # One extra row says whether there is another page.
         result = await conn.execute(text(sql), {**params, "limit": limit + 1, "offset": offset})
-        tracks = tuple(_to_track(row) for row in result.mappings())
-        return Page(tracks[:limit], offset + limit if len(tracks) > limit else None)
+        return _to_page(result.mappings(), limit=limit, offset=offset)
 
     async def search(self, query: str, *, limit: int, offset: int) -> Page:
-        """Every word must match a title, artist, album or tag, or the whole must nearly match."""
+        """Every word must match a title, artist, album or tag, or the whole must nearly match.
+
+        A word that no track has is also read as a genre or tag with one typing mistake.
+        """
         async with self._read() as conn:
             folded = str(
                 (
                     await conn.execute(text("SELECT catalog.fold_text(:q)"), {"q": query})
                 ).scalar_one()
             )
-            words = re.findall(r"[^\W_]+", folded)
+            words = _words(folded)
             if not words:
                 return Page((), None)
             await conn.execute(
                 text("SELECT set_config('pg_trgm.word_similarity_threshold', :value, true)"),
                 {"value": str(FUZZY_THRESHOLD)},
             )
-            return await self._page(
-                conn,
-                join="JOIN catalog.track_search ts ON ts.track_id = t.id "
-                "CROSS JOIN to_tsquery('simple', :tsquery) AS query",
-                where="(ts.document @@ query OR :folded <% ts.title_artist)",
-                order="ts.document @@ query DESC, "
-                "ts_rank(ts.document, query) + word_similarity(:folded, ts.title_artist) DESC, t.id",
-                limit=limit,
-                offset=offset,
-                # `:*` also finds the start of a word, such as an unfinished last one.
-                tsquery=" & ".join(f"'{word}':*" for word in words),
-                folded=" ".join(words),
+            respelt = await self._respell(conn, words)
+            result = await conn.execute(
+                text(
+                    f"{_HITS} {_SELECT} JOIN hits ON hits.track_id = t.id "
+                    "ORDER BY hits.has_every_word DESC, hits.score DESC, t.id"
+                ),
+                {
+                    # `:*` also finds the start of a word, such as an unfinished last one.
+                    "tsquery": " & ".join(
+                        "(" + " | ".join(f"'{form}':*" for form in respelt.get(word, [word])) + ")"
+                        for word in words
+                    ),
+                    "folded": " ".join(words),
+                    "limit": limit + 1,
+                    "offset": offset,
+                },
             )
+            return _to_page(result.mappings(), limit=limit, offset=offset)
+
+    async def _respell(self, conn: AsyncConnection, words: list[str]) -> dict[str, list[str]]:
+        """Genre and tag words that a word unknown to the catalogue was probably meant to be."""
+        unknown = (
+            await conn.execute(
+                text(
+                    "SELECT word FROM unnest(CAST(:words AS text[])) AS word "
+                    "WHERE NOT EXISTS (SELECT 1 FROM catalog.track_search ts "
+                    "WHERE ts.document @@ to_tsquery('simple', quote_literal(word) || ':*'))"
+                ),
+                {"words": [word for word in words if len(word) >= MIN_RESPELT_LENGTH]},
+            )
+        ).scalars()
+        if not (misspelt := set(unknown)):
+            return {}
+        names = await conn.execute(
+            text(
+                "SELECT catalog.fold_text(name) FROM catalog.genres "
+                "UNION SELECT catalog.fold_text(name) FROM catalog.tags"
+            )
+        )
+        labels = sorted(
+            {
+                label
+                for name in names.scalars()
+                for label in _words(name)
+                if len(label) >= MIN_RESPELT_LENGTH
+            }
+        )
+        forms = {word: [lb for lb in labels if _one_mistake_apart(word, lb)] for word in misspelt}
+        return {word: found for word, found in forms.items() if found}
 
     async def browse(self, *, genre: str | None, tag: str | None, limit: int, offset: int) -> Page:
         where = ["true"]
@@ -272,6 +327,25 @@ class CatalogQueries:
                 ),
                 {"provider": provider, "external_ref": external_ref},
             )
+
+
+def _words(folded: str) -> list[str]:
+    return re.findall(r"[^\W_]+", folded)
+
+
+def _one_mistake_apart(a: str, b: str) -> bool:
+    """One letter added, missing or wrong, or two neighbours swapped."""
+    while a and b and a[0] == b[0]:
+        a, b = a[1:], b[1:]
+    while a and b and a[-1] == b[-1]:
+        a, b = a[:-1], b[:-1]
+    return max(len(a), len(b)) <= 1 or (len(a) == 2 and a == b[::-1])
+
+
+def _to_page(rows: Iterable[Mapping[Any, Any]], *, limit: int, offset: int) -> Page:
+    """`rows` holds one more than `limit` when there is another page."""
+    tracks = tuple(_to_track(row) for row in rows)
+    return Page(tracks[:limit], offset + limit if len(tracks) > limit else None)
 
 
 def _to_track(row: Mapping[Any, Any]) -> TrackRow:

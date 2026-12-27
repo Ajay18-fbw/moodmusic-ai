@@ -296,7 +296,7 @@ CREATE TABLE catalog.ingestion_runs (
 
 - `catalog.fold_text(text)` lower-cases and strips accents, so "Beyoncé" and "beyonce" match. It is applied to the stored text and to the search text. It needs a **UTF8** database.
 - `catalog.refresh_track_search(uuid[])` builds the rows. The import calls it for new and changed tracks, and for all tracks of a renamed artist or album. The migration fills it for tracks that are already there.
-- The text search configuration is `simple`, because titles come in many languages. Words match by prefix. Trigram similarity catches misspellings.
+- The text search configuration is `simple`, because titles come in many languages. Words match by prefix. Trigram similarity catches misspelt titles and artists. A word that no track has is also read as a genre or tag with one typing mistake.
 
 **Import and removal**
 
