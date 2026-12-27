@@ -82,6 +82,40 @@ class UnauthenticatedError(AppError):
     title = "Unauthenticated"
 
 
+class InvalidCredentialsError(AppError):
+    problem_type = ProblemType.INVALID_CREDENTIALS
+    status_code = 401
+    title = "Invalid credentials"
+
+
+class ForbiddenError(AppError):
+    problem_type = ProblemType.FORBIDDEN
+    status_code = 403
+    title = "Forbidden"
+
+
+class EmailUnavailableError(AppError):
+    problem_type = ProblemType.EMAIL_UNAVAILABLE
+    status_code = 409
+    title = "Email unavailable"
+
+
+class AccountPendingDeletionError(AppError):
+    problem_type = ProblemType.ACCOUNT_PENDING_DELETION
+    status_code = 409
+    title = "Account pending deletion"
+
+
+class RateLimitedError(AppError):
+    problem_type = ProblemType.RATE_LIMITED
+    status_code = 429
+    title = "Too many requests"
+
+    def __init__(self, *, retry_after: int) -> None:
+        super().__init__("Too many attempts. Wait a moment, then try again.")
+        self.headers = {"Retry-After": str(max(retry_after, 1))}
+
+
 class InvalidInputError(AppError):
     """Input that passes the schema but not a business rule (same shape as schema errors)."""
 

@@ -56,10 +56,13 @@ class FakeYouTube:
             video("blocked001", "Example Song", embeddable=False),
         ]
         self.failure: httpx.Response | None = None
+        self.errors: list[Exception] = []  # raised first, one for each request
         self.requests: list[httpx.Request] = []
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)
+        if self.errors:
+            raise self.errors.pop(0)
         if self.failure is not None:
             return self.failure
         if request.url.path.endswith("/search"):
@@ -206,6 +209,28 @@ def test_failures_are_told_apart_and_not_stored(
     assert videos(client) == {"kind": "unavailable", "reason": reason}
     youtube.failure = None
     assert videos(client)["kind"] == "videos"
+
+
+@pytest.mark.parametrize("error", [httpx.ConnectTimeout("slow"), httpx.ConnectError("refused")])
+def test_a_failed_connection_is_tried_once_more(
+    client: TestClient, youtube: FakeYouTube, database: str, error: Exception
+) -> None:
+    youtube.errors = [error]
+    assert videos(client)["kind"] == "videos"
+
+    execute(database, "TRUNCATE catalog.song_videos")
+    youtube.requests.clear()
+    youtube.errors = [error, error]
+    assert videos(client) == {"kind": "unavailable", "reason": "provider_down"}
+    assert len(youtube.requests) == 2
+
+
+def test_a_search_that_may_have_been_counted_is_not_repeated(
+    client: TestClient, youtube: FakeYouTube
+) -> None:
+    youtube.errors = [httpx.ReadTimeout("slow")]
+    assert videos(client) == {"kind": "unavailable", "reason": "provider_down"}
+    assert len(youtube.requests) == 1
 
 
 def test_without_a_key_nothing_is_sent(database: str, youtube: FakeYouTube) -> None:

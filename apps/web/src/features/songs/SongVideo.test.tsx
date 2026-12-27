@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -92,9 +92,14 @@ describe("playing a song with YouTube", () => {
     expect(frame).toHaveAttribute("referrerpolicy", "strict-origin-when-cross-origin");
     await expectNoAxeViolations(container);
 
+    expect(screen.getByText(/player is loading/)).toBeInTheDocument();
+    fireEvent.load(frame);
+    expect(screen.queryByText(/player is loading/)).not.toBeInTheDocument();
+
     await user.click(screen.getByText(/not the right song/i));
     await user.click(within(screen.getByRole("list")).getByRole("button", { name: /cover/ }));
     expect(screen.getByTitle("YouTube player: Example Song (cover)")).toBeInTheDocument();
+    expect(screen.getByText(/player is loading/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Watch on YouTube" })).toHaveAttribute(
       "href",
       "https://www.youtube.com/watch?v=cover_0001",

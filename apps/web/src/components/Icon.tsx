@@ -12,6 +12,7 @@ export type IconName =
   | "settings"
   | "search"
   | "external"
+  | "account"
   | "play"
   | "pause"
   | "next"
@@ -53,6 +54,12 @@ const PATHS: Record<IconName, ReactNode> = {
     <>
       <circle cx="10.5" cy="10.5" r="6" />
       <path d="m15 15 5 5" />
+    </>
+  ),
+  account: (
+    <>
+      <circle cx="12" cy="8.5" r="4" />
+      <path d="M4.5 20c1-3.6 4-5.5 7.5-5.5s6.5 1.9 7.5 5.5" />
     </>
   ),
   play: <path d="M8 5.5v13l10.5-6.5z" fill="currentColor" />,

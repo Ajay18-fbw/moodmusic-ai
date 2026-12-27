@@ -261,7 +261,11 @@ def test_every_known_fact_names_its_source(client: TestClient) -> None:
     assert body["listener_mood"] == {
         "status": "not_enough_data",
         "message": "not enough data yet",
+        "rating_count": 0,
+        "min_ratings": 5,
+        "moods": [],
     }
+    assert body["your_mood_rating"] is None
 
 
 @pytest.mark.db

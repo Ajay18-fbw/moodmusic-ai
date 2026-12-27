@@ -1,9 +1,13 @@
+import { useLocation } from "react-router";
+
 import { ApiError, type Notice } from "../../api/client";
+import { SignInLinks } from "../account/SignInLinks";
 
 interface Explanation {
   title: string;
   detail: string;
   canRetry: boolean;
+  needsSignIn?: boolean;
 }
 
 const PROVIDER_TITLES: Record<string, string> = {
@@ -25,8 +29,9 @@ function explain(error: Error): Explanation {
     return {
       title: "Sign-in is needed",
       detail:
-        "Song search is for signed-in listeners, and accounts are not built yet. On a local copy, set MM_DEV_OPEN_CATALOGUE=true for the API.",
+        "Song reports and music are for signed-in listeners.",
       canRetry: false,
+      needsSignIn: true,
     };
   }
   if (status === 422) {
@@ -53,11 +58,13 @@ function explain(error: Error): Explanation {
 }
 
 export function SongProblem({ error, onRetry }: { error: Error; onRetry: () => void }) {
-  const { title, detail, canRetry } = explain(error);
+  const { title, detail, canRetry, needsSignIn } = explain(error);
+  const location = useLocation();
   return (
     <div role="alert" className="flex max-w-2xl flex-col items-start gap-3 rounded-2xl border border-line bg-surface p-5">
       <h2 className="font-display text-xl font-semibold">{title}</h2>
       <p className="text-fg-muted">{detail}</p>
+      {needsSignIn && <SignInLinks from={location} />}
       {canRetry && (
         <button
           type="button"

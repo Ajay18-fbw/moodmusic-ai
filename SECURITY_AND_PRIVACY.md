@@ -51,12 +51,13 @@ MoodMusic AI processes **self-reported mood, stress, focus, energy and sleep dat
 | Control | Specification |
 |---|---|
 | Password storage | **Argon2id** via `argon2-cffi`. At least the RFC 9106 low-memory profile (t = 3, m = 64 MiB, p = 4), tuned to ~250–500 ms on the production instance. Parameters live in the encoded hash; rehash on login if they change. |
-| Password policy | At least 12 characters, a maximum of 128, and every printable character allowed. Rejected if it is on a bundled common-password list (permissively licensed) or contains the email's local part. No composition rules or forced rotation (NIST SP 800-63B guidance). |
+| Password policy | At least 12 characters, a maximum of 128, and every printable character allowed. Rejected if it is on a bundled common-password list (permissively licensed) with or without a few digits and symbols around it, or contains the email's local part (3 characters or longer). No composition rules or forced rotation (NIST SP 800-63B guidance). |
 | Breached-password check | **Optional (P2).** The k-anonymity range API sends only a 5-character SHA-1 prefix. It must be disclosed in the privacy notice if enabled. |
 | Login errors | One generic message for an unknown email and a wrong password. A constant-time comparison path (a dummy hash verify when the email is unknown). |
 | Brute force | Rate limits (API_SPECIFICATION §6) plus progressive back-off per account. No hard lockout, which would let attackers lock users out. |
 | Account enumeration | Login and reset are non-enumerating. **Registration in the MVP returns `409 email-unavailable`** (accepted low-severity risk, rate-limited). It becomes non-enumerating once email verification ships (P1). |
 | Access token | JWT HS256, 15-minute expiry, claims `sub`, `sid`, `role`, `iss`, `aud`, `iat`, `exp`. The signing key comes from the secret store, with a `kid` for rotation (two active keys during a rotation). |
+| Local development | Without `MM_JWT_SECRET` and `MM_PSEUDONYM_KEY` the API makes random keys at each start. Over plain http the cookie is not `Secure`. Staging and production refuse to start without the keys and an https `MM_APP_ORIGIN`. |
 | Refresh token | 256-bit random value, stored as SHA-256, 30-day expiry, **rotated on each use**. Reuse of a rotated token revokes the family and writes an audit record. The cookie is `HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth`. Absolute session lifetime is 90 days. |
 | CSRF | Cookie-based endpoints (`/auth/refresh`, `/auth/logout`) require SameSite=Strict, an Origin check and `X-Requested-With`. Everything else uses bearer tokens. |
 | Session invalidation | Password change or reset revokes all sessions. Account deletion revokes all sessions immediately. |
