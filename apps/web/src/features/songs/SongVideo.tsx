@@ -36,6 +36,7 @@ function External({ href, children }: { href: string; children: ReactNode }) {
 export function SongVideo({ mbid, title }: { mbid: string; title: string }) {
   const [isOpen, setIsOpen] = useState(false);
   const [chosenId, setChosenId] = useState<string | null>(null);
+  const [loadedId, setLoadedId] = useState<string | null>(null);
   const player = usePlayer();
   const isMusicOn = player.phase === "playing" || player.phase === "loading";
   const videos = useQuery({
@@ -66,6 +67,7 @@ export function SongVideo({ mbid, title }: { mbid: string; title: string }) {
   function open() {
     if (isMusicOn) player.toggle();
     if (isOpen) void videos.refetch();
+    setLoadedId(null);
     setIsOpen(true);
   }
 
@@ -87,6 +89,7 @@ export function SongVideo({ mbid, title }: { mbid: string; title: string }) {
             key={current.video_id}
             src={embedUrl(current.video_id)}
             title={`YouTube player: ${current.title}`}
+            onLoad={() => setLoadedId(current.video_id)}
             allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
             allowFullScreen
             // YouTube refuses to play when it cannot see which site embeds it.
@@ -144,6 +147,8 @@ export function SongVideo({ mbid, title }: { mbid: string; title: string }) {
       )}
       <p role="status" className="text-sm text-fg-muted empty:hidden">
         {isOpen && videos.isFetching && "Looking for the song on YouTube."}
+        {/* Next to the player, because YouTube allows nothing in front of it. */}
+        {currentId && loadedId !== currentId && "YouTube’s player is loading. This can take a few seconds."}
       </p>
       {problem && (
         <p role="alert" className="text-ember">
