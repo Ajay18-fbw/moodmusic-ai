@@ -67,7 +67,8 @@ Spotify is **excluded from the MVP**. A possible V2 adapter would let a user lin
   - **Termination (§7):** Jamendo may end access at its discretion, and all its content must then be removed. The catalogue command `remove --provider jamendo --yes` does this (M1b).
 - **Per-track licences:** every track carries its own Creative Commons licence, returned by the API. Some permit commercial use and some do not.
 - **Licences found (2026-12-22):** in a check of 500 popular tracks, 66 used Creative Commons versions we had not seeded. Versions 1.0, 2.0 and 2.5 are now accepted. The same check rejected 9 tracks under the **Free Art License**, which stays rejected until the product owner decides.
-- **Response time:** Jamendo can take over a minute to answer. The app therefore reads metadata from its own database, and only the import job calls Jamendo for it.
+- **First real import (2026-12-23, product owner's client ID, metadata only):** of the 500 most popular tracks, 491 were stored and 9 rejected, all under the Free Art License. That gave 213 artists and 270 albums. 152 tracks allow commercial use and 339 do not.
+- **Response time:** Jamendo can take over a minute to answer a page of the import. Looking up one track took 0.5 to 1.3 seconds (5 calls, 2026-12-23). The app therefore reads metadata from its own database, and only the import job calls Jamendo for it. Playback asks Jamendo for one stream address when a track is about to play.
 - **Rate limits:** the v3.0 docs ask apps that exceed, or expect to exceed, **500,000 hits** to contact Jamendo; they give no time period. A request returns at most 200 results. (A third-party claim of 35,000 requests a month has no official source.) Design for low request volume: batch ingestion, cache metadata as the operation reasonably needs, and fetch stream URLs just in time.
 - **Implications for our design:**
   - an attribution component on every track view and in the player (FR-CAT-04)
@@ -138,6 +139,26 @@ A report links to a **search** on each service, opened only when the user clicks
 
 The terms were read through a summarising tool, not line by line, and the search addresses are not documented by the services. Re-check both before launch.
 
+### 5.4 YouTube player and Data API (checked 2026-12-23)
+
+Plays famous songs on their report page ([ADR-012](docs/adr/0012-youtube-player-for-songs.md)). What the rules ask, and what we do:
+
+| Rule | What we do |
+|---|---|
+| Player at least 200 by 200 pixels, nothing in front of it | At least 200 pixels high, placed in the middle of the screen when it opens |
+| No background play, no separate audio | The player lives on the song page only and closes when the page is left |
+| Autoplay only when more than half the player is visible, one at a time | It opens only on a press, and scrolls into view first |
+| The embedding site must be visible to YouTube | The frame sends our address (`strict-origin-when-cross-origin`) |
+| API data kept for 30 days at most | Deleted after 28 days |
+| YouTube results not mixed with others | Listed on their own, named as YouTube's |
+| No sharing of API keys in open source | Each operator uses their own key, in `.env` |
+| No new metrics from API data | We use it only to choose a video. Mood never comes from it |
+| Privacy policy, Google's policy named, users agree | The page links YouTube's terms and Google's policy. **Our own privacy policy is still to do before launch** |
+| Look up "made for kids" for each video | **Not done yet.** We use the `youtube-nocookie.com` player for every video. To settle before launch |
+
+- **Limits:** 100 searches a day, and 10,000 units a day for other requests. [Source](https://developers.google.com/youtube/v3/determine_quota_cost), updated 2026-12-03.
+- **Sources:** [required functionality](https://developers.google.com/youtube/terms/required-minimum-functionality) · [developer policies](https://developers.google.com/youtube/terms/developer-policies). Read through a summarising tool, not line by line. Re-check before launch.
+
 ---
 
 ## 6. Pretrained models and tooling
@@ -164,7 +185,8 @@ None of the following has been verified yet. This is a research list.
 
 ## 8. Attribution implementation checklist
 
-- [ ] Track view, player and playlist rows show: title, artist credit, licence badge linking to the licence URL, "via Jamendo", and a link to the source page.
+- [x] Track lists, track page, player and queue show: title, artist credit, licence linking to the licence URL, and "via Jamendo" linking to the source page (M1b).
+- [ ] Playlist rows show the same (M4).
 - [ ] An "About the music" page explains Creative Commons, our sources and how to report an issue.
 - [ ] Export and share features (V2) carry attribution.
 - [x] The ingestion job rejects tracks with missing licence, attribution or source-page data (counted by reason in `ingestion_runs.stats.rejections`).

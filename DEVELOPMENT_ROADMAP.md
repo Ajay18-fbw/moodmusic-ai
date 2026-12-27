@@ -114,7 +114,7 @@ flowchart LR
 - Song search on a local copy of MusicBrainz's canonical metadata (prototype tested 2026-12-22: 50 of 51 songs found by title and artist, but title-only ranking and misspellings need work before it is built into the API). A MusicBrainz API adapter fills in details such as the year in the background: cache, one shared limiter of about 1 request per second, contact in the User-Agent from configuration.
 - Report page: facts with sources, "not enough data yet", "Open in" links. Check each linked service's terms.
 - Ratings need accounts, so the one-tap rating ships in M2.
-- **Progress (2026-12-22):** the search and report endpoints and pages are written. Search lives on Discover and Home; reports are at `/songs/{mbid}`. The E2E check in the exit criteria was run by hand against a simulated MusicBrainz and is not in CI yet.
+- **Progress (2026-12-22):** the search and report endpoints and pages are written. Search lives on Discover and Home; reports are at `/songs/{mbid}`. The E2E check in the exit criteria was run by hand against a simulated MusicBrainz and is not in CI yet. **2026-12-23:** song pages can play the song in YouTube's own player ([ADR-012](docs/adr/0012-youtube-player-for-songs.md)).
 
 **M1b: Jamendo catalogue and playback**
 
@@ -123,7 +123,7 @@ flowchart LR
 - Search (FTS + trigram) and browse endpoints. Track, artist and album endpoints. `GET /tracks/{id}/playback`.
 - Web: Discover (search and browse), track/artist/album pages, **persistent player + queue + attribution**, keyboard shortcuts, failure auto-advance.
 - Scheduler container plus the daily source-availability job.
-- **Progress (2026-12-22):** the first slice is written: the `catalog` schema (without `track_search`), the Jamendo `CatalogProvider`, the import with run reports, and provider removal. Tested on synthetic responses only; no live import has been run. Next: MTG-Jamendo tags, the demo catalogue, search and playback.
+- **Progress (2026-12-23):** import, search, browse, track, artist and album pages, playback from Jamendo, the player with queue, credits and shortcuts, and failure auto-advance are written. A real import stored 491 tracks. The search → play check was run by hand in Chromium against a simulated Jamendo and is not in CI yet; search p95 has not been measured on real data. Left: MTG-Jamendo tags, the demo catalogue with `local_file` playback, the scheduler with the daily availability job.
 - *Until M2 lands, catalogue endpoints run behind a local-only development flag. Production always requires auth.*
 
 **Exit:** E2E search → report for a mainstream song, with no invented values and a working MusicBrainz-down state. E2E search → play on the seeded catalogue. Attribution contract tests pass. Search p95 under 300 ms. Forced source error auto-advances. axe passes on the player.

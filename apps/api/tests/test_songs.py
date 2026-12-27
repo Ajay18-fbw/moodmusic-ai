@@ -106,7 +106,7 @@ def musicbrainz() -> FakeMusicBrainz:
 
 @pytest.fixture
 def client(database: str, musicbrainz: FakeMusicBrainz) -> Iterator[TestClient]:
-    execute(database, "TRUNCATE catalog.report_songs, catalog.song_search_cache")
+    execute(database, "TRUNCATE catalog.report_songs, catalog.song_search_cache CASCADE")
     app = create_app(settings_for(database), musicbrainz_transport=httpx.MockTransport(musicbrainz))
     with TestClient(app, raise_server_exceptions=False) as test_client:
         yield test_client

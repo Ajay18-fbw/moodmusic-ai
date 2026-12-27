@@ -16,12 +16,20 @@ from moodmusic_api.core.db import create_engine
 from moodmusic_api.core.errors import register_exception_handlers
 from moodmusic_api.core.logging import configure_logging, get_logger
 from moodmusic_api.core.middleware import RequestContextMiddleware
+from moodmusic_api.modules.catalog.queries import CatalogQueries
+from moodmusic_api.modules.catalog.router import router as catalog_router
 from moodmusic_api.modules.ops.router import router as ops_router
+from moodmusic_api.modules.playback.router import router as playback_router
+from moodmusic_api.modules.playback.service import PlaybackService
 from moodmusic_api.modules.songs.repository import SongRepository
 from moodmusic_api.modules.songs.router import router as songs_router
 from moodmusic_api.modules.songs.service import SongService
+from moodmusic_api.modules.songs.videos import VideoService
+from moodmusic_api.providers.base import PlaybackProvider
+from moodmusic_api.providers.jamendo import JamendoPlaybackProvider
 from moodmusic_api.providers.musicbrainz import MusicBrainzClient
 from moodmusic_api.providers.song_index import LocalSongSearch
+from moodmusic_api.providers.youtube import YouTubeClient
 
 API_PREFIX = "/api/v1"
 
@@ -30,8 +38,10 @@ def create_app(
     settings: Settings | None = None,
     *,
     musicbrainz_transport: httpx.AsyncBaseTransport | None = None,
+    jamendo_transport: httpx.AsyncBaseTransport | None = None,
+    youtube_transport: httpx.AsyncBaseTransport | None = None,
 ) -> FastAPI:
-    """Build the app. `musicbrainz_transport` lets tests replace the network."""
+    """Build the app. The transports let tests replace the network."""
     settings = settings or get_settings()
     configure_logging(level=settings.log_level, json=settings.log_json)
     log = get_logger(__name__)
@@ -47,11 +57,32 @@ def create_app(
             min_interval_seconds=settings.musicbrainz_min_interval_seconds,
             transport=musicbrainz_transport,
         )
+        song_repository = SongRepository(app.state.engine)
         app.state.songs = SongService(
-            repository=SongRepository(app.state.engine),
-            search=local_search or musicbrainz,
-            lookup=musicbrainz,
+            repository=song_repository, search=local_search or musicbrainz, lookup=musicbrainz
         )
+        youtube_client = httpx.AsyncClient(transport=youtube_transport)
+        if settings.youtube_api_key is None:
+            log.warning("youtube.not_configured", missing="MM_YOUTUBE_API_KEY")
+        app.state.videos = VideoService(
+            repository=song_repository,
+            songs=app.state.songs,
+            youtube=YouTubeClient(youtube_client, settings.youtube_api_key)
+            if settings.youtube_api_key
+            else None,
+        )
+        jamendo_client = httpx.AsyncClient(
+            transport=jamendo_transport, headers={"User-Agent": f"moodmusic/{settings.version}"}
+        )
+        playback_providers: dict[str, PlaybackProvider] = {}
+        if settings.jamendo_client_id is None:
+            log.warning("jamendo.not_configured", missing="MM_JAMENDO_CLIENT_ID")
+        else:
+            playback_providers["jamendo"] = JamendoPlaybackProvider(
+                jamendo_client, settings.jamendo_client_id
+            )
+        app.state.catalog = CatalogQueries(app.state.engine)
+        app.state.playback = PlaybackService(app.state.catalog, playback_providers)
         if settings.musicbrainz_contact is None:
             log.warning("musicbrainz.not_configured", missing="MM_MUSICBRAINZ_CONTACT")
         log.info("app.started", environment=settings.environment.value, version=settings.version)
@@ -61,6 +92,8 @@ def create_app(
             if local_search is not None:
                 local_search.close()
             await musicbrainz.aclose()
+            await jamendo_client.aclose()
+            await youtube_client.aclose()
             await app.state.engine.dispose()
             log.info("app.stopped")
 
@@ -78,4 +111,6 @@ def create_app(
     app.add_middleware(RequestContextMiddleware, max_body_bytes=settings.max_body_bytes)
     app.include_router(ops_router, prefix=API_PREFIX)
     app.include_router(songs_router, prefix=API_PREFIX)
+    app.include_router(catalog_router, prefix=API_PREFIX)
+    app.include_router(playback_router, prefix=API_PREFIX)
     return app

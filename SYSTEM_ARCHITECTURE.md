@@ -157,10 +157,9 @@ class CatalogProvider(Protocol):
 class PlaybackProvider(Protocol):
     name: str
 
-    def resolve(
-        self, source: TrackSource
-    ) -> PlayableSource: ...  # short-lived URL or embed descriptor
-    def check_available(self, source: TrackSource) -> Availability: ...
+    async def resolve(
+        self, external_ref: str
+    ) -> PlayableStream | None: ...  # None: the provider no longer offers the track
 
 
 class EnrichmentProvider(Protocol):  # MusicBrainz, Last.fm (V2)
@@ -181,10 +180,10 @@ class LLMProvider(Protocol):  # V2 companion
     ) -> LLMTurn: ...
 ```
 
-`PlayableSource` is a discriminated union, so the front end can support new kinds of source without changing the domain:
+The playback endpoint answers with a discriminated union, so the front end can support new kinds of source without changing the domain:
 
 ```json
-{ "kind": "stream",  "url": "https://…", "expires_at": "…", "mime": "audio/mpeg" }
+{ "kind": "stream",  "url": "https://…", "mime": "audio/mpeg" }
 { "kind": "embed",   "provider": "example", "embed_url": "https://…" }     // V2
 { "kind": "unavailable", "reason": "source_removed" }
 ```
@@ -279,7 +278,7 @@ sequenceDiagram
    - Jamendo returns a stream URL.
    - Local files return a short-lived signed object-storage URL (in development, the proxy's static route).
 4. The response includes `attribution` and `license`. The player shows them for as long as the track plays.
-5. On a provider error, the source is marked `needs_recheck`, `kind:"unavailable"` is returned, and the SPA auto-advances.
+5. If the provider no longer offers the track, the source is marked `unavailable`, `kind:"unavailable"` is returned, and the SPA auto-advances after 3 seconds. If the provider is down, nothing is marked and the SPA stops with a message, because the next track would fail too.
 
 ### 6.3 Insights (on-read computation)
 

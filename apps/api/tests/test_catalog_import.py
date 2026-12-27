@@ -208,7 +208,9 @@ def test_the_client_id_is_not_stored(db: str) -> None:
 
 
 def test_importing_twice_changes_nothing(db: str) -> None:
-    tracks = [raw_track(101), raw_track(102)]
+    # As in real responses, the image address of one album names a different track each time.
+    image = "https://usercontent.jamendo.com?type=album&id=21&width=300&trackid="
+    tracks = [raw_track(i, album_image=f"{image}{i}") for i in (101, 102)]
     run_import(db, tracks)
     before = counts(db)
     stamps = query(db, "SELECT id, updated_at FROM catalog.tracks ORDER BY id")
