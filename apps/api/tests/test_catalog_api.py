@@ -161,6 +161,9 @@ def track_id(client: TestClient, title: str) -> str:
         ("don't stop", ["Don't Stop"]),
         ("dont stop", ["Don't Stop"]),
         ("piano", ["Don't Stop"]),  # a tag
+        ("ambeint piano", ["Don't Stop"]),  # a misspelt genre (PRD 10.2)
+        ("ambient pianno", ["Don't Stop"]),
+        ("ambient paxno", []),  # two mistakes in one word are not corrected
         ("रात", ["रात का सफ़र"]),
         ("!!!", []),
         ("' | & :* \\", []),
@@ -176,6 +179,14 @@ def test_search(api: TestClient, query: str, expected: list[str]) -> None:
 @pytest.mark.db
 def test_a_title_match_ranks_above_an_album_match(api: TestClient) -> None:
     assert titles(api, "/search?q=night") == ["Night Drive", "Slow Harbour"]
+
+
+@pytest.mark.db
+def test_search_results_come_in_pages(api: TestClient) -> None:
+    first = api.get("/api/v1/search?q=night&limit=1").json()
+    second = api.get(f"/api/v1/search?q=night&limit=1&cursor={first['next_cursor']}").json()
+    assert [t["title"] for t in first["items"] + second["items"]] == ["Night Drive", "Slow Harbour"]
+    assert second["next_cursor"] is None
 
 
 @pytest.mark.db
