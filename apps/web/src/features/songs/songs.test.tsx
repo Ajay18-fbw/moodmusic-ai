@@ -77,7 +77,10 @@ function problem(status: number, extra: Record<string, unknown> = {}, headers: R
 function stubApi(...responses: Response[]) {
   const mock = vi.fn<(url: string) => Promise<Response>>();
   for (const response of responses) mock.mockResolvedValueOnce(response);
-  vi.stubGlobal("fetch", mock);
+  // Suggestions are asked for while typing, so they are answered apart from the listed responses.
+  vi.stubGlobal("fetch", (url: string) =>
+    url.includes("/suggestions?") ? Promise.resolve(json({ items: [] })) : mock(url),
+  );
   return mock;
 }
 
@@ -102,7 +105,7 @@ describe("song search", () => {
     const api = stubApi(json(searchBody()), json(reportBody()));
     renderAt("/");
 
-    await user.type(screen.getByRole("searchbox"), "  example   song {Enter}");
+    await user.type(screen.getByRole("combobox"), "  example   song {Enter}");
     await user.click(await screen.findByRole("link", { name: /Example Song/ }));
     expect(await screen.findByRole("heading", { level: 1, name: "Example Song" })).toBeInTheDocument();
     expect(api.mock.calls.map(([url]) => url)).toEqual([
@@ -112,7 +115,7 @@ describe("song search", () => {
 
     await user.click(screen.getByRole("link", { name: "Back to results" }));
     expect(await screen.findByRole("heading", { level: 2, name: /1 song for/ })).toBeInTheDocument();
-    expect(screen.getByRole("searchbox")).toHaveValue("example song");
+    expect(screen.getByRole("combobox")).toHaveValue("example song");
   });
 
   it("searches on submit only, and refuses text with nothing to search for", async () => {
@@ -120,7 +123,7 @@ describe("song search", () => {
     const api = stubApi();
     renderAt("/discover");
 
-    await user.type(screen.getByRole("searchbox"), "?!{Enter}");
+    await user.type(screen.getByRole("combobox"), "?!{Enter}");
     expect(screen.getByRole("alert")).toHaveTextContent("Type at least one letter or digit.");
     expect(api).not.toHaveBeenCalled();
   });

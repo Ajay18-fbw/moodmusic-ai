@@ -131,7 +131,7 @@ describe("music to play", () => {
   it("searches, and points to song reports when nothing matches", async () => {
     const user = userEvent.setup();
     renderAt("/discover/music");
-    await user.type(screen.getByRole("searchbox"), "nothing{Enter}");
+    await user.type(screen.getByRole("combobox"), "nothing{Enter}");
     expect(await screen.findByText(/no playable track matches/i)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /look for a song report/i })).toHaveAttribute("href", "/discover?q=nothing");
   });
@@ -271,7 +271,7 @@ describe("player", () => {
     emit("playing");
     fireEvent.keyDown(document.body, { key: " " });
     expect(player().getByRole("button", { name: "Play" })).toBeInTheDocument();
-    fireEvent.keyDown(screen.getByRole("searchbox"), { key: "p" });
+    fireEvent.keyDown(screen.getByRole("combobox"), { key: "p" });
     expect(audio.src).toContain("Slow%20Harbour");
 
     await user.click(player().getByRole("link", { name: "Now playing and queue" }));

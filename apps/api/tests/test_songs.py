@@ -330,6 +330,26 @@ def test_truncated_lookup_keeps_the_album_found_by_search(
     assert body["facts"]["album"]["value"] == "Example Album"
 
 
+# ------------------------------------------------------------------ suggestions
+@pytest.mark.db
+def test_suggestions_come_from_saved_songs_and_never_ask_musicbrainz(
+    client: TestClient, musicbrainz: FakeMusicBrainz
+) -> None:
+    def suggest(q: str) -> list[dict[str, str]]:
+        response = client.get("/api/v1/songs/suggestions", params={"q": q})
+        assert response.status_code == 200, response.text
+        items: list[dict[str, str]] = response.json()["items"]
+        return items
+
+    assert suggest("exam") == []
+    search(client)
+    asked = len(musicbrainz.requests)
+    wanted = [{"mbid": SONG, "title": "Example Song", "artist": "Example Singer"}]
+    assert suggest("Exam") == suggest("song sing") == wanted
+    assert suggest("other") == suggest("100%") == suggest("ex_mple") == suggest("?!") == []
+    assert len(musicbrainz.requests) == asked
+
+
 # ------------------------------------------------------------------ sources without every field
 @pytest.mark.db
 def test_incomplete_source_is_completed_by_a_lookup_and_never_overwrites_it(

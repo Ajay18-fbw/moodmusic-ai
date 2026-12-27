@@ -9,6 +9,7 @@ export const API_BASE = "/api/v1";
 export type VersionResponse = components["schemas"]["VersionResponse"];
 export type HealthResponse = components["schemas"]["HealthResponse"];
 export type SongSearchResponse = components["schemas"]["SongSearchResponse"];
+export type SongSuggestions = components["schemas"]["SongSuggestions"];
 export type SongSummary = components["schemas"]["SongSummary"];
 export type SongReportResponse = components["schemas"]["SongReportResponse"];
 export type SongVideosResponse = components["schemas"]["SongVideos"] | components["schemas"]["NoSongVideos"];

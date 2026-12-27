@@ -11,6 +11,8 @@ from moodmusic_api.core.access import require_catalogue_access
 from moodmusic_api.modules.songs.schemas import (
     SongReportResponse,
     SongSearchResponse,
+    SongSuggestion,
+    SongSuggestions,
     report_response,
     search_response,
 )
@@ -50,6 +52,23 @@ async def search_songs(
     limit: Annotated[int, Query(ge=1, le=25)] = 10,
 ) -> SongSearchResponse:
     return search_response(await service.search(q, limit))
+
+
+@router.get(
+    "/suggestions", response_model=SongSuggestions, summary="Songs to offer while somebody types"
+)
+async def suggest_songs(
+    service: Service,
+    q: Annotated[str, Query(min_length=1, max_length=120, description="What was typed so far")],
+    limit: Annotated[int, Query(ge=1, le=10)] = 6,
+) -> SongSuggestions:
+    songs = await service.suggest(q, limit)
+    return SongSuggestions(
+        items=[
+            SongSuggestion(mbid=song.mbid, title=song.title, artist=song.artist_credit)
+            for song in songs
+        ]
+    )
 
 
 @router.get(

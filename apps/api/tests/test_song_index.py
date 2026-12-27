@@ -93,7 +93,11 @@ def test_search_endpoint_uses_the_index_and_not_musicbrainz(
     )
     with TestClient(app) as client:
         response = client.get("/api/v1/songs/search", params={"q": "tum hi ho arjit"})
+        suggested = client.get("/api/v1/songs/suggestions", params={"q": "tum hi h", "limit": 1})
     command.downgrade(config, "base")
+    assert suggested.json()["items"] == [
+        {"mbid": TUM_HI_HO, "title": "Tum Hi Ho", "artist": "Arijit Singh"}
+    ]
     assert response.status_code == 200, response.text
     body = response.json()
     assert [song["artist"] for song in body["items"]] == ["Arijit Singh"]

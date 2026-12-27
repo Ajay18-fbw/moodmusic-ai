@@ -108,6 +108,9 @@ def test_the_original_comes_before_its_remix(index: SongIndex) -> None:
         ("someone lik", "someone"),
         ("same beef moosewala", "same-beef"),
         ("dil luteya jazzy b", "jazzy"),
+        ("tum hi h", "tum"),
+        ("yesterday b", "yesterday"),
+        ("yesterday o", "yesterday-more"),
         ("तुम ही हो", "hindi"),
     ],
 )

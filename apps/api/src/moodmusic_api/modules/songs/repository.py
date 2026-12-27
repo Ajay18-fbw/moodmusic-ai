@@ -51,6 +51,25 @@ class SongRepository:
                 mbid = row["merged_into"]
         return None
 
+    async def find_by_words(self, words: Sequence[str], limit: int) -> list[StoredSong]:
+        """Stored songs with every word in the title or artist; titles that start alike first."""
+        text = sa.func.lower(report_songs.c.title + " " + report_songs.c.artist_credit)
+        query = (
+            sa.select(report_songs)
+            .where(
+                report_songs.c.merged_into.is_(None),
+                *(text.contains(word, autoescape=True) for word in words),
+            )
+            .order_by(
+                text.startswith(" ".join(words), autoescape=True).desc(),
+                sa.func.length(text),
+                report_songs.c.mbid,
+            )
+            .limit(limit)
+        )
+        async with self.transaction() as conn:
+            return [_to_stored(row) for row in (await conn.execute(query)).mappings()]
+
     async def save_song(self, song: SongFacts, *, requested: UUID, retrieved_at: datetime) -> None:
         """Store looked-up facts. If `requested` was merged into this song, remember that."""
         async with self.transaction() as conn:

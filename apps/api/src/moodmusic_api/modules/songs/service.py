@@ -17,6 +17,7 @@ from moodmusic_api.core.errors import InvalidInputError, NotFoundError, Provider
 from moodmusic_api.modules.songs.repository import SongRepository, StoredSong
 from moodmusic_api.providers.songs import (
     ProviderUnavailableError,
+    SongFacts,
     SongLookupProvider,
     SongSearchProvider,
     UnavailableReason,
@@ -100,6 +101,23 @@ class SongService:
             StoredSong(song, result.retrieved_at, result.complete) for song in result.songs[:limit]
         )
         return SearchOutcome(songs, result.retrieved_at, Freshness.LIVE)
+
+    async def suggest(self, query: str, limit: int) -> list[SongFacts]:
+        """Songs to offer while somebody types. Never waits for a remote source: without a local
+        index, only songs that were found before are offered."""
+        terms = normalise_query(query)
+        if not any(char.isalnum() for char in terms):
+            return []
+        if self._search.cache_searches:
+            stored = await self._repository.find_by_words(terms.split(), limit)
+            return [song.facts for song in stored]
+        result = await self._search.search_songs(terms)
+        songs = result.songs[:limit]
+        # Stored, so that a report can open even while MusicBrainz is down.
+        await self._repository.save_songs(
+            songs, retrieved_at=result.retrieved_at, is_complete=result.complete
+        )
+        return list(songs)
 
     async def report(self, mbid: UUID) -> ReportOutcome:
         stored = await self._repository.get_song(mbid)

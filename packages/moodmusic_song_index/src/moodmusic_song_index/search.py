@@ -8,7 +8,7 @@ import sqlite3
 import time
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from pathlib import Path
 
@@ -34,6 +34,7 @@ SPELLING_SECONDS = 1.0
 EXTRA_WORD = 2.0  # a title word nobody typed: another song, or a longer title
 EXTRA_NOTE = 1.0  # a note in brackets or after a dash: a remix, a live version, a film
 UNFINISHED_WORD = 0.5
+MISSING_LETTER = 8.0  # no word starts with the single letter typed last
 SAME_SOUND = 2.0  # a typed word was read as a similar-sounding one
 OTHER_LETTERS = 4.0  # a typed word was changed by a letter, split or joined
 
@@ -56,6 +57,7 @@ class _Typed:
 
     readings: dict[str, float]
     unfinished: str | None = None  # the last word also matches longer words
+    only_ranks: bool = False  # does not have to match, but songs that do come first
 
     def expression(self) -> str:
         options = [f'"{word}"' for word in self.readings]
@@ -113,7 +115,7 @@ class SongIndex:
         rows = self._connection.execute(
             "SELECT id, mbid, title, artist, listens FROM songs WHERE id IN "
             "(SELECT rowid FROM song_words WHERE song_words MATCH ? ORDER BY rowid LIMIT ?)",
-            (" AND ".join(word.expression() for word in typed), CANDIDATES),
+            (" AND ".join(word.expression() for word in typed if not word.only_ranks), CANDIDATES),
         )
         for song_id, *song in rows:
             hit = Hit(*song)
@@ -124,7 +126,7 @@ class SongIndex:
 
     def _respelled(self, wanted: Sequence[str]) -> list[_Typed]:
         return [
-            _Typed(self._spellings(word), typed.unfinished)
+            replace(typed, readings=self._spellings(word))
             for word, typed in zip(wanted, _as_typed(wanted), strict=True)
         ]
 
@@ -187,8 +189,10 @@ class SongIndex:
 
 def _as_typed(wanted: Sequence[str]) -> list[_Typed]:
     typed = [_Typed({word: 0.0}) for word in wanted]
-    if len(wanted[-1]) > 1:  # a single letter would match every word that starts with it
-        typed[-1] = _Typed(typed[-1].readings, unfinished=wanted[-1])
+    # A single letter starts too many words to search for, as in "jazzy b" or "tum hi h".
+    is_letter = len(wanted[-1]) == 1
+    if len(wanted) > 1 or not is_letter:
+        typed[-1] = replace(typed[-1], unfinished=wanted[-1], only_ranks=is_letter)
     return typed
 
 
@@ -206,5 +210,5 @@ def _points(hit: Hit, typed: Sequence[_Typed]) -> float:
     song_words = {*title_words, *note_words, *search_words(hit.artist)}
     for reading in typed:
         costs = [cost for word in song_words if (cost := reading.cost(word)) is not None]
-        points -= min(costs, default=0.0)
+        points -= min(costs, default=MISSING_LETTER)
     return points

@@ -168,6 +168,7 @@ Mainstream songs identified through MusicBrainz ([ADR-011](docs/adr/0011-song-re
 | Method | Path | Auth | Rel | Purpose |
 |---|---|---|---|---|
 | GET | `/songs/search?q=&limit=` | U | MVP | Search any song by title and/or artist |
+| GET | `/songs/suggestions?q=&limit=` | U | MVP | Songs to offer while somebody types |
 | GET | `/songs/{mbid}/report` | U | MVP | Facts with their sources, and the listener mood summary |
 | GET | `/songs/{mbid}/videos` | U | MVP | YouTube videos that may play the song. Ask only when somebody presses Play |
 
@@ -531,6 +532,14 @@ With too little data: `"trends_available": false`, and a card with `"code": "nee
   "freshness": "live", "retrieved_at": "2026-12-22T12:00:00Z", "notice": null
 }
 ```
+
+`GET /api/v1/songs/suggestions?q=tum%20h&limit=6` (`limit` 1 to 10)
+
+```json
+{ "items": [{ "mbid": "3f1c…", "title": "Tum Hi Ho", "artist": "Arijit Singh" }] }
+```
+
+Suggestions never wait for MusicBrainz. They come from the local search file; without one, only songs that were found before are offered. The last word may be unfinished.
 
 `GET /api/v1/songs/{mbid}/report`
 
