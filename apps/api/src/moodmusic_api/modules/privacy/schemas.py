@@ -1,0 +1,83 @@
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Annotated, Literal
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from moodmusic_api.modules.feedback.service import SongMood
+from moodmusic_api.modules.identity.passwords import MAX_LENGTH
+
+EXPORT_SCHEMA_PATH = "/schemas/export-v1.json"
+
+
+class DeleteAccountRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    password: Annotated[str, Field(min_length=1, max_length=MAX_LENGTH)]
+
+
+class DeletionResponse(BaseModel):
+    status: Literal["pending_deletion"] = "pending_deletion"
+    grace_period_ends: Annotated[
+        datetime, Field(description="Until then the user can cancel. Everything is deleted after.")
+    ]
+
+
+class _Exported(BaseModel):
+    model_config = ConfigDict(from_attributes=True, extra="forbid")
+
+
+class ExportedProfile(_Exported):
+    id: UUID
+    email: str
+    display_name: str | None
+    timezone: str
+    age_confirmed_at: datetime
+    email_verified_at: datetime | None
+    onboarding_completed_at: datetime | None
+    created_at: datetime
+
+
+class ExportedSignIn(_Exported):
+    device: str | None
+    signed_in_at: datetime
+    last_renewed_at: datetime
+    expires_at: datetime
+    ended_at: datetime | None
+    end_reason: str | None
+
+
+class ExportedSongMoodRating(_Exported):
+    song_mbid: Annotated[UUID, Field(description="MusicBrainz recording ID")]
+    title: str
+    artist: str
+    mood: SongMood
+    rated_at: datetime
+    changed_at: datetime
+
+
+class ExportedPrivacyRequest(_Exported):
+    type: str
+    status: str
+    requested_at: datetime
+    scheduled_for: datetime | None
+    completed_at: datetime | None
+
+
+class ExportedSecurityEvent(_Exported):
+    action: str
+    happened_at: datetime
+
+
+class AccountExport(_Exported):
+    """Everything MoodMusic stores about one user, except the password and session hashes."""
+
+    schema_version: Literal[1] = 1
+    exported_at: datetime
+    profile: ExportedProfile
+    sign_ins: list[ExportedSignIn]
+    song_mood_ratings: list[ExportedSongMoodRating]
+    privacy_requests: list[ExportedPrivacyRequest]
+    security_events: list[ExportedSecurityEvent]

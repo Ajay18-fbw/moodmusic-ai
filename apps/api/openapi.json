@@ -1,6 +1,64 @@
 {
   "components": {
     "schemas": {
+      "AccountExport": {
+        "additionalProperties": false,
+        "description": "Everything MoodMusic stores about one user, except the password and session hashes.",
+        "properties": {
+          "exported_at": {
+            "format": "date-time",
+            "title": "Exported At",
+            "type": "string"
+          },
+          "privacy_requests": {
+            "items": {
+              "$ref": "#/components/schemas/ExportedPrivacyRequest"
+            },
+            "title": "Privacy Requests",
+            "type": "array"
+          },
+          "profile": {
+            "$ref": "#/components/schemas/ExportedProfile"
+          },
+          "schema_version": {
+            "const": 1,
+            "default": 1,
+            "title": "Schema Version",
+            "type": "integer"
+          },
+          "security_events": {
+            "items": {
+              "$ref": "#/components/schemas/ExportedSecurityEvent"
+            },
+            "title": "Security Events",
+            "type": "array"
+          },
+          "sign_ins": {
+            "items": {
+              "$ref": "#/components/schemas/ExportedSignIn"
+            },
+            "title": "Sign Ins",
+            "type": "array"
+          },
+          "song_mood_ratings": {
+            "items": {
+              "$ref": "#/components/schemas/ExportedSongMoodRating"
+            },
+            "title": "Song Mood Ratings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "exported_at",
+          "profile",
+          "sign_ins",
+          "song_mood_ratings",
+          "privacy_requests",
+          "security_events"
+        ],
+        "title": "AccountExport",
+        "type": "object"
+      },
       "Album": {
         "properties": {
           "artist": {
@@ -125,6 +183,295 @@
           "license"
         ],
         "title": "Attribution",
+        "type": "object"
+      },
+      "DeleteAccountRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "password": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Password",
+            "type": "string"
+          }
+        },
+        "required": [
+          "password"
+        ],
+        "title": "DeleteAccountRequest",
+        "type": "object"
+      },
+      "DeletionResponse": {
+        "properties": {
+          "grace_period_ends": {
+            "description": "Until then the user can cancel. Everything is deleted after.",
+            "format": "date-time",
+            "title": "Grace Period Ends",
+            "type": "string"
+          },
+          "status": {
+            "const": "pending_deletion",
+            "default": "pending_deletion",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "grace_period_ends"
+        ],
+        "title": "DeletionResponse",
+        "type": "object"
+      },
+      "ExportedPrivacyRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "completed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At"
+          },
+          "requested_at": {
+            "format": "date-time",
+            "title": "Requested At",
+            "type": "string"
+          },
+          "scheduled_for": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scheduled For"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "status",
+          "requested_at",
+          "scheduled_for",
+          "completed_at"
+        ],
+        "title": "ExportedPrivacyRequest",
+        "type": "object"
+      },
+      "ExportedProfile": {
+        "additionalProperties": false,
+        "properties": {
+          "age_confirmed_at": {
+            "format": "date-time",
+            "title": "Age Confirmed At",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name"
+          },
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "email_verified_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email Verified At"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "onboarding_completed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Onboarding Completed At"
+          },
+          "timezone": {
+            "title": "Timezone",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "email",
+          "display_name",
+          "timezone",
+          "age_confirmed_at",
+          "email_verified_at",
+          "onboarding_completed_at",
+          "created_at"
+        ],
+        "title": "ExportedProfile",
+        "type": "object"
+      },
+      "ExportedSecurityEvent": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "title": "Action",
+            "type": "string"
+          },
+          "happened_at": {
+            "format": "date-time",
+            "title": "Happened At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "happened_at"
+        ],
+        "title": "ExportedSecurityEvent",
+        "type": "object"
+      },
+      "ExportedSignIn": {
+        "additionalProperties": false,
+        "properties": {
+          "device": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Device"
+          },
+          "end_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Reason"
+          },
+          "ended_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ended At"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "last_renewed_at": {
+            "format": "date-time",
+            "title": "Last Renewed At",
+            "type": "string"
+          },
+          "signed_in_at": {
+            "format": "date-time",
+            "title": "Signed In At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "device",
+          "signed_in_at",
+          "last_renewed_at",
+          "expires_at",
+          "ended_at",
+          "end_reason"
+        ],
+        "title": "ExportedSignIn",
+        "type": "object"
+      },
+      "ExportedSongMoodRating": {
+        "additionalProperties": false,
+        "properties": {
+          "artist": {
+            "title": "Artist",
+            "type": "string"
+          },
+          "changed_at": {
+            "format": "date-time",
+            "title": "Changed At",
+            "type": "string"
+          },
+          "mood": {
+            "$ref": "#/components/schemas/SongMood"
+          },
+          "rated_at": {
+            "format": "date-time",
+            "title": "Rated At",
+            "type": "string"
+          },
+          "song_mbid": {
+            "description": "MusicBrainz recording ID",
+            "format": "uuid",
+            "title": "Song Mbid",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "song_mbid",
+          "title",
+          "artist",
+          "mood",
+          "rated_at",
+          "changed_at"
+        ],
+        "title": "ExportedSongMoodRating",
         "type": "object"
       },
       "FactSource": {
@@ -1487,6 +1834,53 @@
         ]
       }
     },
+    "/api/v1/auth/deletion/cancel": {
+      "post": {
+        "operationId": "cancel_deletion_api_v1_auth_deletion_cancel_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Wrong email or password (problem details)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "description": "Too many attempts (problem details, with `Retry-After`)"
+          }
+        },
+        "summary": "Keep an account that is being deleted, and sign in",
+        "tags": [
+          "privacy"
+        ]
+      }
+    },
     "/api/v1/auth/login": {
       "post": {
         "operationId": "login_api_v1_auth_login_post",
@@ -1515,7 +1909,7 @@
             "description": "Wrong email or password, without saying which (problem details)"
           },
           "409": {
-            "description": "The account is being deleted (problem details)"
+            "description": "The account is being deleted (problem details, with `cancel_url` and `grace_period_ends`)"
           },
           "422": {
             "content": {
@@ -1883,6 +2277,56 @@
       }
     },
     "/api/v1/me": {
+      "delete": {
+        "operationId": "delete_account_api_v1_me_delete",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteAccountRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeletionResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Not signed in (problem details)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "description": "Too many attempts (problem details, with `Retry-After`)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Close the account now and delete it after 7 days",
+        "tags": [
+          "privacy"
+        ]
+      },
       "get": {
         "operationId": "me_api_v1_me_get",
         "responses": {
@@ -1911,6 +2355,38 @@
         ]
       }
     },
+    "/api/v1/me/export": {
+      "post": {
+        "operationId": "export_account_api_v1_me_export_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountExport"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Not signed in (problem details)"
+          },
+          "429": {
+            "description": "Too many attempts (problem details, with `Retry-After`)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Download everything stored about the signed-in user",
+        "tags": [
+          "privacy"
+        ]
+      }
+    },
     "/api/v1/readyz": {
       "get": {
         "operationId": "readyz_api_v1_readyz_get",
@@ -1932,6 +2408,29 @@
         "summary": "Readiness: database reachable and migrations at head",
         "tags": [
           "operational"
+        ]
+      }
+    },
+    "/api/v1/schemas/export-v1.json": {
+      "get": {
+        "operationId": "export_schema_api_v1_schemas_export_v1_json_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Export Schema Api V1 Schemas Export V1 Json Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "JSON Schema of the export file",
+        "tags": [
+          "privacy"
         ]
       }
     },

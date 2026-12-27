@@ -5,7 +5,9 @@
 import { useSyncExternalStore } from "react";
 
 import {
+  apiDelete,
   ApiError,
+  type DeletionResponse,
   jsonBody,
   readJson,
   sendRequest,
@@ -97,6 +99,19 @@ export async function register(details: Registration): Promise<void> {
 export async function signIn(email: string, password: string): Promise<void> {
   const response = await sendRequest("/auth/login", { method: "POST", ...jsonBody({ email, password }) });
   signedIn(await readJson<SessionResponse>(response));
+}
+
+/** Opens an account that is waiting for its deletion again, and signs in. */
+export async function keepAccount(email: string, password: string): Promise<void> {
+  const response = await sendRequest("/auth/deletion/cancel", { method: "POST", ...jsonBody({ email, password }) });
+  signedIn(await readJson<SessionResponse>(response));
+}
+
+/** Ends every session of the user. Returns until when the deletion can be cancelled. */
+export async function deleteAccount(password: string): Promise<string> {
+  const { grace_period_ends } = await apiDelete<DeletionResponse>("/me", { password });
+  setSession(SIGNED_OUT, null);
+  return grace_period_ends;
 }
 
 /** Throws if the server did not confirm, because then the cookie would still be valid. */

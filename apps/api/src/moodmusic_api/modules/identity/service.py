@@ -1,4 +1,4 @@
-"""Use cases: sign up, sign in, renew a session, sign out."""
+"""Use cases: sign up, sign in, renew a session, sign out, close an account."""
 
 from __future__ import annotations
 
@@ -23,16 +23,21 @@ from moodmusic_api.core.ids import uuid7
 from moodmusic_api.core.ratelimit import FailureBackoff, Limit, RateLimiter
 from moodmusic_api.modules.identity import repository
 from moodmusic_api.modules.identity.passwords import Passwords, password_problem
-from moodmusic_api.modules.identity.repository import User
+from moodmusic_api.modules.identity.repository import AccountDetails, SignInRecord, User
 from moodmusic_api.modules.privacy.audit import AuditAction, AuditLog
 
 REFRESH_LIFETIME = timedelta(days=30)
 SESSION_MAX_LIFETIME = timedelta(days=90)  # however often it is renewed
+DELETION_GRACE_PERIOD = timedelta(days=7)
 
 _REGISTER_PER_IP = Limit("register-ip", 5, 3600)
 _LOGIN_PER_IP_AND_EMAIL = Limit("login-ip-email", 5, 60)
 _LOGIN_PER_IP = Limit("login-ip", 30, 3600)
 _REFRESH_PER_SESSION = Limit("refresh-session", 30, 60)
+_CONFIRM_PER_USER = Limit("confirm-password-user", 5, 60)
+
+_WRONG_CREDENTIALS = "The email or the password is wrong."
+_NO_ACCOUNT = "This account no longer exists."
 
 
 @dataclass(frozen=True, slots=True)
@@ -105,7 +110,13 @@ class IdentityService:
             return await self._start_session(conn, user, client)
 
     async def login(self, *, email: str, password: str, client: Client) -> SignedIn:
-        account = hashlib.sha256(email.lower().encode()).hexdigest()
+        user_id = await self.authenticate(email=email, password=password, client=client)
+        async with transaction(self._engine) as conn:
+            return await self.open_session(conn, user_id, client)
+
+    async def authenticate(self, *, email: str, password: str, client: Client) -> UUID:
+        """Check an email and password. The account may still be waiting for its deletion."""
+        account = _account_key(email)
         self._backoff.check(account)
         self._limiter.check(_LOGIN_PER_IP_AND_EMAIL, f"{client.ip} {account}")
         self._limiter.check(_LOGIN_PER_IP, client.ip)
@@ -119,22 +130,29 @@ class IdentityService:
             self._backoff.failed(account)
             async with transaction(self._engine) as conn:
                 await self._audit.record(conn, AuditAction.LOGIN_FAILED, user.id if user else None)
-            raise InvalidCredentialsError("The email or the password is wrong.")
+            raise InvalidCredentialsError(_WRONG_CREDENTIALS)
         self._backoff.succeeded(account)
-        if user.status == "pending_deletion":
-            raise AccountPendingDeletionError("This account is being deleted.")
 
-        new_hash = (
-            await self._passwords.hash(password)
-            if self._passwords.needs_rehash(password_hash)
-            else None
-        )
-        async with transaction(self._engine) as conn:
-            if new_hash:
+        if self._passwords.needs_rehash(password_hash):
+            new_hash = await self._passwords.hash(password)
+            async with transaction(self._engine) as conn:
                 await repository.set_password_hash(conn, user.id, new_hash)
-            await repository.delete_old_sessions(conn, user.id)
-            await self._audit.record(conn, AuditAction.LOGIN_SUCCESS, user.id)
-            return await self._start_session(conn, user, client)
+        return user.id
+
+    async def open_session(self, conn: AsyncConnection, user_id: UUID, client: Client) -> SignedIn:
+        """Sign in a user whose password was just checked."""
+        user = await repository.get_user(conn, user_id, lock=True)
+        if user is None or user.status == "disabled":
+            raise InvalidCredentialsError(_WRONG_CREDENTIALS)
+        if user.deletion_requested_at is not None:
+            raise AccountPendingDeletionError(
+                "This account is being deleted.",
+                cancel_url="/api/v1/auth/deletion/cancel",
+                grace_period_ends=_grace_period_ends(user.deletion_requested_at).isoformat(),
+            )
+        await repository.delete_old_sessions(conn, user.id)
+        await self._audit.record(conn, AuditAction.LOGIN_SUCCESS, user.id)
+        return await self._start_session(conn, user, client)
 
     async def refresh(self, refresh_token: str | None, client: Client) -> SignedIn:
         """Exchange a refresh token for a new pair. A token that was used before ends the session."""
@@ -181,8 +199,65 @@ class IdentityService:
         async with transaction(self._engine) as conn:
             user = await repository.get_user(conn, user_id)
         if user is None or user.status != "active":
-            raise UnauthenticatedError("This account no longer exists.")
+            raise UnauthenticatedError(_NO_ACCOUNT)
         return user
+
+    async def confirm_password(self, user_id: UUID, password: str) -> None:
+        """Ask a signed-in user for the password again, before a step that matters."""
+        user = await self.profile(user_id)
+        account = _account_key(user.email)
+        self._backoff.check(account)
+        self._limiter.check(_CONFIRM_PER_USER, str(user_id))
+        async with transaction(self._engine) as conn:
+            found = await repository.find_credentials(conn, user.email)
+        if not await self._passwords.verify(found[1] if found else None, password):
+            self._backoff.failed(account)
+            # Not a 401: that would tell the web app that the session has ended.
+            raise InvalidInputError(
+                "The request did not pass validation.",
+                errors=[
+                    {
+                        "loc": ["body", "password"],
+                        "msg": "This is not your password.",
+                        "code": "wrong_password",
+                    }
+                ],
+            )
+        self._backoff.succeeded(account)
+
+    async def deactivate(self, conn: AsyncConnection, user_id: UUID) -> datetime:
+        """End every session and refuse new ones. Returns when the grace period ends."""
+        user = await repository.get_user(conn, user_id, lock=True)
+        if user is None or user.status != "active":
+            raise UnauthenticatedError(_NO_ACCOUNT)
+        now = datetime.now(UTC)
+        await repository.set_pending_deletion(conn, user_id, now)
+        await repository.revoke_all(conn, user_id, "account_deletion")
+        return _grace_period_ends(now)
+
+    async def reactivate(self, conn: AsyncConnection, user_id: UUID) -> bool:
+        """False if the account was not waiting for its deletion."""
+        user = await repository.get_user(conn, user_id, lock=True)
+        if user is None or user.status != "pending_deletion":
+            return False
+        await repository.set_active(conn, user_id)
+        return True
+
+    async def lock_deactivated(self, conn: AsyncConnection, user_id: UUID) -> bool:
+        """False if the user came back. If True, they cannot until the transaction ends."""
+        user = await repository.get_user(conn, user_id, lock=True)
+        return user is not None and user.status == "pending_deletion"
+
+    async def delete(self, conn: AsyncConnection, user_id: UUID) -> None:
+        """Delete the user and everything they own, for good."""
+        await repository.delete_user(conn, user_id)
+
+    async def details(self, user_id: UUID) -> tuple[AccountDetails, list[SignInRecord]]:
+        async with transaction(self._engine) as conn:
+            account = await repository.get_details(conn, user_id)
+            if account is None:
+                raise UnauthenticatedError(_NO_ACCOUNT)
+            return account, await repository.list_sign_ins(conn, user_id)
 
     async def _start_session(
         self,
@@ -221,3 +296,12 @@ class IdentityService:
 
 def _hash_token(token: str) -> bytes:
     return hashlib.sha256(token.encode()).digest()
+
+
+def _account_key(email: str) -> str:
+    """Counts failures per account without keeping the email in memory."""
+    return hashlib.sha256(email.lower().encode()).hexdigest()
+
+
+def _grace_period_ends(requested_at: datetime) -> datetime:
+    return requested_at + DELETION_GRACE_PERIOD

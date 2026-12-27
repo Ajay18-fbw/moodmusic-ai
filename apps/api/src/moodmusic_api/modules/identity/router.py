@@ -29,7 +29,7 @@ _SYSTEMS = (
     ("Linux", "Linux"),
 )
 
-_LIMITED: dict[int | str, dict[str, Any]] = {
+LIMITED: dict[int | str, dict[str, Any]] = {
     429: {"description": "Too many attempts (problem details, with `Retry-After`)"}
 }
 _NO_SESSION: dict[int | str, dict[str, Any]] = {
@@ -82,7 +82,9 @@ def _is_secure(request: Request) -> bool:
     return settings.is_production_like or request.url.scheme == "https"
 
 
-def _respond(request: Request, response: Response, signed_in: SignedIn) -> SessionResponse:
+def respond_with_session(
+    request: Request, response: Response, signed_in: SignedIn
+) -> SessionResponse:
     remaining = signed_in.refresh_expires_at - datetime.now(UTC)
     response.set_cookie(
         REFRESH_COOKIE,
@@ -96,11 +98,21 @@ def _respond(request: Request, response: Response, signed_in: SignedIn) -> Sessi
     return SessionResponse.of(signed_in)
 
 
+def clear_session_cookie(request: Request, response: Response) -> None:
+    response.delete_cookie(
+        REFRESH_COOKIE,
+        path=_COOKIE_PATH,
+        secure=_is_secure(request),
+        httponly=True,
+        samesite="strict",
+    )
+
+
 @auth_router.post(
     "/register",
     status_code=status.HTTP_201_CREATED,
     summary="Create an account and sign in",
-    responses={409: {"description": "The email is taken (problem details)"}} | _LIMITED,
+    responses={409: {"description": "The email is taken (problem details)"}} | LIMITED,
 )
 async def register(
     body: RegisterRequest,
@@ -116,7 +128,7 @@ async def register(
         timezone=body.timezone,
         client=client,
     )
-    return _respond(request, response, signed_in)
+    return respond_with_session(request, response, signed_in)
 
 
 @auth_router.post(
@@ -124,9 +136,12 @@ async def register(
     summary="Sign in",
     responses={
         401: {"description": "Wrong email or password, without saying which (problem details)"},
-        409: {"description": "The account is being deleted (problem details)"},
+        409: {
+            "description": "The account is being deleted (problem details, with `cancel_url` and "
+            "`grace_period_ends`)"
+        },
     }
-    | _LIMITED,
+    | LIMITED,
 )
 async def login(
     body: LoginRequest,
@@ -136,7 +151,7 @@ async def login(
     client: CallerDevice,
 ) -> SessionResponse:
     signed_in = await service.login(email=body.email, password=body.password, client=client)
-    return _respond(request, response, signed_in)
+    return respond_with_session(request, response, signed_in)
 
 
 @auth_router.post(
@@ -145,7 +160,7 @@ async def login(
     summary="Exchange the refresh cookie for a new access token and a new cookie",
     responses={403: {"description": "Not sent by the app (problem details)"}}
     | _NO_SESSION
-    | _LIMITED,
+    | LIMITED,
 )
 async def refresh(
     request: Request,
@@ -154,7 +169,7 @@ async def refresh(
     client: CallerDevice,
     refresh_token: RefreshCookie = None,
 ) -> SessionResponse:
-    return _respond(request, response, await service.refresh(refresh_token, client))
+    return respond_with_session(request, response, await service.refresh(refresh_token, client))
 
 
 @auth_router.post(
@@ -168,13 +183,7 @@ async def logout(
     request: Request, response: Response, service: Service, refresh_token: RefreshCookie = None
 ) -> None:
     await service.logout(refresh_token)
-    response.delete_cookie(
-        REFRESH_COOKIE,
-        path=_COOKIE_PATH,
-        secure=_is_secure(request),
-        httponly=True,
-        samesite="strict",
-    )
+    clear_session_cookie(request, response)
 
 
 @me_router.get("", summary="The signed-in user")

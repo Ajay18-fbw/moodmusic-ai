@@ -82,7 +82,7 @@ export const sections: readonly Section[] = [
     inBottomBar: false,
     milestone: "M2",
     summary:
-      "Your account works now. Preferences and Privacy & data (consents, export and deletion) are still to come.",
+      "Your account, a copy of your data, and deleting it all. Preferences and privacy choices are still to come.",
   },
 ];
 

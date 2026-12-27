@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import AsyncIterator, Collection, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import datetime
@@ -66,6 +66,15 @@ class SongRepository:
         async with self.transaction() as conn:
             found = (await conn.execute(sa.select(family.c.mbid))).scalars().all()
         return [survivor, *(other for other in found if other != survivor)]
+
+    async def get_names(self, mbids: Collection[UUID]) -> dict[UUID, tuple[str, str]]:
+        """Title and artist by recording ID."""
+        c = report_songs.c
+        async with self.transaction() as conn:
+            rows = await conn.execute(
+                sa.select(c.mbid, c.title, c.artist_credit).where(c.mbid.in_(mbids))
+            )
+            return {row.mbid: (row.title, row.artist_credit) for row in rows}
 
     async def save_song(self, song: SongFacts, *, requested: UUID, retrieved_at: datetime) -> None:
         """Store looked-up facts. If `requested` was merged into this song, remember that."""

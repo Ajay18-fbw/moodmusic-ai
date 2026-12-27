@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from typing import Any
 from uuid import UUID
 
 import sqlalchemy as sa
@@ -16,6 +17,7 @@ _ratings = sa.Table(
     sa.Column("song_mbid", sa.Uuid(), primary_key=True),
     sa.Column("mood", sa.Text()),
     sa.Column("data_origin", sa.Text()),
+    sa.Column("created_at", sa.DateTime(timezone=True)),
     sa.Column("updated_at", sa.DateTime(timezone=True)),
     schema="activity",
 )
@@ -47,6 +49,14 @@ async def get_mood(conn: AsyncConnection, user_id: UUID, song_mbids: Sequence[UU
         .limit(1)
     )
     return mood
+
+
+async def list_ratings(conn: AsyncConnection, user_id: UUID) -> Sequence[sa.Row[Any]]:
+    return (
+        await conn.execute(
+            sa.select(_ratings).where(_ratings.c.user_id == user_id).order_by(_ratings.c.created_at)
+        )
+    ).all()
 
 
 async def set_mood(conn: AsyncConnection, user_id: UUID, song_mbid: UUID, mood: str) -> None:

@@ -72,6 +72,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/deletion/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Keep an account that is being deleted, and sign in */
+        post: operations["cancel_deletion_api_v1_auth_deletion_cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/login": {
         parameters: {
             query?: never;
@@ -219,6 +236,24 @@ export interface paths {
         get: operations["me_api_v1_me_get"];
         put?: never;
         post?: never;
+        /** Close the account now and delete it after 7 days */
+        delete: operations["delete_account_api_v1_me_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Download everything stored about the signed-in user */
+        post: operations["export_account_api_v1_me_export_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -234,6 +269,23 @@ export interface paths {
         };
         /** Readiness: database reachable and migrations at head */
         get: operations["readyz_api_v1_readyz_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/schemas/export-v1.json": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** JSON Schema of the export file */
+        get: operations["export_schema_api_v1_schemas_export_v1_json_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -386,6 +438,32 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * AccountExport
+         * @description Everything MoodMusic stores about one user, except the password and session hashes.
+         */
+        AccountExport: {
+            /**
+             * Exported At
+             * Format: date-time
+             */
+            exported_at: string;
+            /** Privacy Requests */
+            privacy_requests: components["schemas"]["ExportedPrivacyRequest"][];
+            profile: components["schemas"]["ExportedProfile"];
+            /**
+             * Schema Version
+             * @default 1
+             * @constant
+             */
+            schema_version: 1;
+            /** Security Events */
+            security_events: components["schemas"]["ExportedSecurityEvent"][];
+            /** Sign Ins */
+            sign_ins: components["schemas"]["ExportedSignIn"][];
+            /** Song Mood Ratings */
+            song_mood_ratings: components["schemas"]["ExportedSongMoodRating"][];
+        };
         /** Album */
         Album: {
             artist: components["schemas"]["ArtistRef"] | null;
@@ -438,6 +516,128 @@ export interface components {
             source_page_url: string;
             /** Text */
             text: string;
+        };
+        /** DeleteAccountRequest */
+        DeleteAccountRequest: {
+            /** Password */
+            password: string;
+        };
+        /** DeletionResponse */
+        DeletionResponse: {
+            /**
+             * Grace Period Ends
+             * Format: date-time
+             * @description Until then the user can cancel. Everything is deleted after.
+             */
+            grace_period_ends: string;
+            /**
+             * Status
+             * @default pending_deletion
+             * @constant
+             */
+            status: "pending_deletion";
+        };
+        /** ExportedPrivacyRequest */
+        ExportedPrivacyRequest: {
+            /** Completed At */
+            completed_at: string | null;
+            /**
+             * Requested At
+             * Format: date-time
+             */
+            requested_at: string;
+            /** Scheduled For */
+            scheduled_for: string | null;
+            /** Status */
+            status: string;
+            /** Type */
+            type: string;
+        };
+        /** ExportedProfile */
+        ExportedProfile: {
+            /**
+             * Age Confirmed At
+             * Format: date-time
+             */
+            age_confirmed_at: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Display Name */
+            display_name: string | null;
+            /** Email */
+            email: string;
+            /** Email Verified At */
+            email_verified_at: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Onboarding Completed At */
+            onboarding_completed_at: string | null;
+            /** Timezone */
+            timezone: string;
+        };
+        /** ExportedSecurityEvent */
+        ExportedSecurityEvent: {
+            /** Action */
+            action: string;
+            /**
+             * Happened At
+             * Format: date-time
+             */
+            happened_at: string;
+        };
+        /** ExportedSignIn */
+        ExportedSignIn: {
+            /** Device */
+            device: string | null;
+            /** End Reason */
+            end_reason: string | null;
+            /** Ended At */
+            ended_at: string | null;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /**
+             * Last Renewed At
+             * Format: date-time
+             */
+            last_renewed_at: string;
+            /**
+             * Signed In At
+             * Format: date-time
+             */
+            signed_in_at: string;
+        };
+        /** ExportedSongMoodRating */
+        ExportedSongMoodRating: {
+            /** Artist */
+            artist: string;
+            /**
+             * Changed At
+             * Format: date-time
+             */
+            changed_at: string;
+            mood: components["schemas"]["SongMood"];
+            /**
+             * Rated At
+             * Format: date-time
+             */
+            rated_at: string;
+            /**
+             * Song Mbid
+             * Format: uuid
+             * @description MusicBrainz recording ID
+             */
+            song_mbid: string;
+            /** Title */
+            title: string;
         };
         /** FactSource */
         FactSource: {
@@ -1046,6 +1246,53 @@ export interface operations {
             };
         };
     };
+    cancel_deletion_api_v1_auth_deletion_cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LoginRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionResponse"];
+                };
+            };
+            /** @description Wrong email or password (problem details) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Too many attempts (problem details, with `Retry-After`) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     login_api_v1_auth_login_post: {
         parameters: {
             query?: never;
@@ -1075,7 +1322,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description The account is being deleted (problem details) */
+            /** @description The account is being deleted (problem details, with `cancel_url` and `grace_period_ends`) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -1406,6 +1653,87 @@ export interface operations {
             };
         };
     };
+    delete_account_api_v1_me_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeleteAccountRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeletionResponse"];
+                };
+            };
+            /** @description Not signed in (problem details) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Too many attempts (problem details, with `Retry-After`) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    export_account_api_v1_me_export_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountExport"];
+                };
+            };
+            /** @description Not signed in (problem details) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Too many attempts (problem details, with `Retry-After`) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     readyz_api_v1_readyz_get: {
         parameters: {
             query?: never;
@@ -1430,6 +1758,28 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    export_schema_api_v1_schemas_export_v1_json_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
             };
         };
     };

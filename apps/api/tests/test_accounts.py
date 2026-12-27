@@ -6,8 +6,10 @@ from __future__ import annotations
 import asyncio
 import os
 import threading
+import time
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import httpx
@@ -25,6 +27,7 @@ from moodmusic_api.core.config import Environment, Settings
 from moodmusic_api.core.db import MIGRATIONS_DIR
 from moodmusic_api.main import create_app
 from moodmusic_api.modules.identity.passwords import Passwords, password_problem
+from moodmusic_api.modules.privacy.schemas import AccountExport
 
 SONG = "11111111-1111-4111-8111-111111111111"
 OLD_SONG = "77777777-7777-4777-8777-777777777777"
@@ -85,7 +88,10 @@ def migrated() -> Iterator[str]:
 
 @pytest.fixture
 def database(migrated: str) -> str:
-    execute(migrated, "TRUNCATE identity.users, catalog.report_songs, ops.audit_events CASCADE")
+    execute(
+        migrated,
+        "TRUNCATE identity.users, catalog.report_songs, ops.audit_events, ops.data_requests CASCADE",
+    )
     execute(
         migrated,
         "INSERT INTO catalog.report_songs "
@@ -463,14 +469,99 @@ def test_demo_ratings_are_not_presented_as_listeners(connect: Connect, database:
     assert browser.get(REPORT, headers=who).json()["listener_mood"]["rating_count"] == 0
 
 
+# ------------------------------------------------------------------ deletion and export
+CANCEL = "/api/v1/auth/deletion/cancel"
+
+
+def delete_account(browser: TestClient, who: dict[str, str], password: str = PASSWORD) -> Any:
+    return browser.request("DELETE", "/api/v1/me", json={"password": password}, headers=who)
+
+
+def cancel(browser: TestClient, password: str = PASSWORD) -> httpx.Response:
+    return browser.post(CANCEL, json={"email": "sam@example.com", "password": password})
+
+
+def purge(browser: TestClient) -> int:
+    assert browser.portal is not None
+    return int(browser.portal.call(browser.app.state.privacy.purge_deleted_accounts))  # type: ignore[attr-defined]
+
+
+def end_grace_period(url: str) -> None:
+    execute(url, "UPDATE ops.data_requests SET scheduled_for = now() WHERE status = 'pending'")
+
+
 @pytest.mark.db
-def test_deleting_a_user_leaves_no_trace_of_their_id(connect: Connect, database: str) -> None:
+def test_deleting_an_account_locks_it_at_once(connect: Connect, database: str) -> None:
+    laptop, phone = connect(), connect()
+    who = bearer(register(laptop))
+    login(phone)
+    response = delete_account(laptop, who)
+    assert response.status_code == 202
+    assert response.json()["status"] == "pending_deletion"
+    assert "mm_refresh" not in laptop.cookies
+    assert refresh(phone).status_code == 401
+    assert laptop.get("/api/v1/me", headers=who).status_code == 401
+    assert laptop.post("/api/v1/me/export", headers=who).status_code == 401
+    assert delete_account(laptop, who).status_code == 401
+
+    refused = login(connect())
+    assert (refused.status_code, problem(refused)) == (409, "account-pending-deletion")
+    assert refused.json()["cancel_url"] == CANCEL
+    ends = datetime.fromisoformat(refused.json()["grace_period_ends"])
+    assert ends == datetime.fromisoformat(response.json()["grace_period_ends"])
+    assert timedelta(days=6, hours=23) < ends - datetime.now(UTC) <= timedelta(days=7)
+    # Only someone with the password learns that the account is being deleted.
+    assert login(connect(), password="wrong password").status_code == 401
+    assert purge(laptop) == 0
+
+
+@pytest.mark.db
+def test_deletion_needs_the_password_and_limits_guesses(connect: Connect) -> None:
     browser = connect()
+    who = bearer(register(browser))
+    assert delete_account(connect(), {}).status_code == 401
+    wrong = [delete_account(browser, who, "not my password") for _ in range(6)]
+    assert [response.status_code for response in wrong] == [422] * 5 + [429]
+    assert wrong[0].json()["errors"][0]["code"] == "wrong_password"
+    assert "not my password" not in wrong[0].text
+    assert refresh(browser).status_code == 200
+
+
+@pytest.mark.db
+def test_a_deletion_can_be_cancelled(connect: Connect, database: str) -> None:
+    browser = connect()
+    who = bearer(register(browser))
+    rate(browser, who, "calm")
+    delete_account(browser, who)
+    assert cancel(connect(), "wrong password").status_code == 401
+    # Even after the seven days, as long as the data is still there.
+    end_grace_period(database)
+    back = connect()
+    answer = cancel(back)
+    assert answer.status_code == 200
+    assert purge(back) == 0
+    assert back.get(REPORT, headers=bearer(answer)).json()["your_mood_rating"] == "calm"
+    assert refresh(back).status_code == 200
+    assert login(connect()).status_code == 200
+    assert cancel(connect()).status_code == 200  # nothing left to cancel: a plain sign-in
+    # The same person can ask again.
+    assert delete_account(back, bearer(answer)).status_code == 202
+    statuses = execute(database, "SELECT status FROM ops.data_requests ORDER BY requested_at")
+    assert statuses == [("cancelled",), ("pending",)]
+
+
+@pytest.mark.db
+def test_purge_leaves_no_trace_of_the_user(connect: Connect, database: str) -> None:
+    browser, other = connect(), connect()
     session = register(browser)
     who, user_id = bearer(session), session.json()["user"]["id"]
     rate(browser, who, "calm")
-    login(connect())
-    execute(database, f"DELETE FROM identity.users WHERE id = '{user_id}'")
+    kept = bearer(register(other, "other@example.com"))
+    rate(other, kept, "sad")
+    delete_account(browser, who)
+    end_grace_period(database)
+    with ThreadPoolExecutor(3) as pool:  # several API instances may run the job at once
+        assert sum(pool.map(purge, [browser] * 3)) == 1
 
     tables = execute(
         database,
@@ -479,10 +570,93 @@ def test_deleting_a_user_leaves_no_trace_of_their_id(connect: Connect, database:
     )
     assert ("activity.song_mood_ratings",) in tables
     for (table,) in tables:
-        found = execute(database, f"SELECT 1 FROM {table} t WHERE t::text LIKE '%{user_id}%'")
-        assert found == [], table
+        for trace in (user_id, "sam@example.com"):
+            found = execute(database, f"SELECT 1 FROM {table} t WHERE t::text LIKE '%{trace}%'")
+            assert found == [], table
+    done = execute(
+        database, "SELECT user_id, status, completed_at IS NOT NULL FROM ops.data_requests"
+    )
+    assert done == [(None, "completed", True)]
+    last = execute(database, "SELECT action FROM ops.audit_events ORDER BY id DESC LIMIT 1")
+    assert last == [("deletion_completed",)]
+    assert other.get(REPORT, headers=kept).json()["your_mood_rating"] == "sad"
 
     # The access token outlives the account for up to 15 minutes, but can no longer write.
     assert rate(browser, who, "calm").status_code == 401
     assert browser.get("/api/v1/me", headers=who).status_code == 401
-    assert refresh(browser).status_code == 401
+    assert login(connect()).status_code == 401
+    assert register(connect()).status_code == 201  # the email is free again
+
+
+@pytest.mark.db
+def test_the_running_app_purges_by_itself(connect: Connect, database: str) -> None:
+    browser = connect()
+    delete_account(browser, bearer(register(browser)))
+    end_grace_period(database)
+    with TestClient(app_for(database)):  # the job runs when the app starts
+        for _ in range(100):
+            if execute(database, "SELECT count(*) FROM identity.users") == [(0,)]:
+                return
+            time.sleep(0.05)
+    pytest.fail("the account was not deleted")
+
+
+# Where each table with personal data is found in the export. A new table must be added here.
+EXPORTED = {
+    "identity.auth_sessions": "sign_ins",
+    "activity.song_mood_ratings": "song_mood_ratings",
+    "ops.data_requests": "privacy_requests",
+}
+
+
+@pytest.mark.db
+def test_export_contains_everything_of_this_user_only(connect: Connect, database: str) -> None:
+    browser, other = connect(), connect()
+    register(browser, display_name="Sam")
+    delete_account(browser, bearer(login(browser)))
+    who = bearer(cancel(browser))
+    rate(browser, who, "calm")
+    rate(other, bearer(register(other, "other@example.com")), "sad")
+
+    response = browser.post("/api/v1/me/export", headers=who)
+    assert response.status_code == 200
+    assert response.headers["content-disposition"].startswith("attachment; filename=")
+    assert response.headers["cache-control"] == "no-store"
+    export = response.json()
+    AccountExport.model_validate_json(response.text)
+    assert (export["profile"]["email"], export["profile"]["display_name"]) == (
+        "sam@example.com",
+        "Sam",
+    )
+    assert "other@example.com" not in response.text
+    [rating] = export["song_mood_ratings"]
+    assert (rating["song_mbid"], rating["title"], rating["mood"]) == (SONG, "Song", "calm")
+    assert [s["end_reason"] for s in export["sign_ins"]] == ["account_deletion"] * 2 + [None]
+    actions = [event["action"] for event in export["security_events"]]
+    assert actions[-1] == "export_completed"
+    assert {"deletion_requested", "deletion_cancelled"} <= set(actions)
+    stored_hash = execute(database, "SELECT password_hash FROM identity.users")[0][0]
+    assert stored_hash not in response.text
+
+    owned = execute(
+        database,
+        "SELECT DISTINCT conrelid::regclass::text FROM pg_constraint "
+        "WHERE contype = 'f' AND confrelid = 'identity.users'::regclass",
+    )
+    assert {table for (table,) in owned} == set(EXPORTED)
+    assert all(export[section] for section in EXPORTED.values())
+
+
+@pytest.mark.db
+def test_exports_are_limited_to_three_a_day(connect: Connect) -> None:
+    browser = connect()
+    who = bearer(register(browser))
+    codes = [browser.post("/api/v1/me/export", headers=who).status_code for _ in range(4)]
+    assert codes == [200, 200, 200, 429]
+    assert browser.post("/api/v1/me/export").status_code == 401
+
+
+def test_the_export_schema_is_public() -> None:
+    with TestClient(app_for(UNREACHABLE)) as browser:
+        schema = browser.get("/api/v1/schemas/export-v1.json").json()
+    assert set(EXPORTED.values()) < set(schema["required"]) | set(schema["properties"])
