@@ -49,6 +49,9 @@ class Settings(BaseSettings):
     # Needed only by the catalogue import. Personal to the account holder, so treated as a secret.
     jamendo_client_id: SecretStr | None = None
 
+    # Lets song pages find videos to play. Without it they say that this is not set up.
+    youtube_api_key: SecretStr | None = None
+
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
     log_json: bool = True
 
@@ -122,6 +125,7 @@ class Settings(BaseSettings):
 
     @field_validator(
         "jamendo_client_id",
+        "youtube_api_key",
         "jwt_secret",
         "jwt_previous_secret",
         "pseudonym_key",

@@ -1,9 +1,11 @@
 from __future__ import annotations
 
-from typing import Annotated, Any
+import dataclasses
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Request
+from pydantic import BaseModel, Field
 
 from moodmusic_api.core.access import OptionalUser, require_catalogue_access
 from moodmusic_api.modules.feedback.router import get_song_moods
@@ -15,6 +17,7 @@ from moodmusic_api.modules.songs.schemas import (
     search_response,
 )
 from moodmusic_api.modules.songs.service import SongService
+from moodmusic_api.modules.songs.videos import NoVideoReason, VideoService
 
 _RESPONSES: dict[int | str, dict[str, Any]] = {
     401: {"description": "Not signed in (problem details)"},
@@ -64,3 +67,46 @@ async def song_report(
     outcome = await service.report(mbid)
     summary = await moods.summary(outcome.song.facts.mbid, user.user_id if user else None)
     return report_response(outcome, summary)
+
+
+class SongVideo(BaseModel):
+    video_id: str
+    title: str
+    channel: str
+    duration_ms: int | None
+
+
+class SongVideos(BaseModel):
+    kind: Literal["videos"]
+    items: list[SongVideo]
+
+
+class NoSongVideos(BaseModel):
+    kind: Literal["unavailable"]
+    reason: NoVideoReason
+
+
+SongVideosResponse = Annotated[SongVideos | NoSongVideos, Field(discriminator="kind")]
+
+
+def get_video_service(request: Request) -> VideoService:
+    service: VideoService = request.app.state.videos
+    return service
+
+
+@router.get(
+    "/{mbid}/videos",
+    response_model=SongVideosResponse,
+    summary="YouTube videos that may play this song, the likeliest first",
+    responses={404: {"description": "MusicBrainz has no such recording (problem details)"}},
+)
+async def song_videos(
+    service: Annotated[VideoService, Depends(get_video_service)], mbid: UUID
+) -> SongVideos | NoSongVideos:
+    """Ask only when somebody wants to play the song: Google allows 100 new searches a day."""
+    found = await service.find(mbid)
+    if isinstance(found, NoVideoReason):
+        return NoSongVideos(kind="unavailable", reason=found)
+    return SongVideos(
+        kind="videos", items=[SongVideo(**dataclasses.asdict(video)) for video in found]
+    )

@@ -1,7 +1,7 @@
 """Accounts: users, refresh-token sessions and security audit events (roadmap M2).
 
-Revision ID: 0005_accounts
-Revises: 0004_track_search
+Revision ID: 0006_accounts
+Revises: 0005_song_videos
 Created: 2026-12-23
 """
 
@@ -9,8 +9,8 @@ from collections.abc import Sequence
 
 from alembic import op
 
-revision: str = "0005_accounts"
-down_revision: str | None = "0004_track_search"
+revision: str = "0006_accounts"
+down_revision: str | None = "0005_song_videos"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

@@ -40,7 +40,7 @@ class SongRepository:
 
     async def get_song(self, mbid: UUID) -> StoredSong | None:
         """The stored song, following MusicBrainz merges to the surviving recording."""
-        async with self._transaction() as conn:
+        async with self.transaction() as conn:
             for _ in range(_MAX_MERGE_HOPS):
                 query = sa.select(report_songs).where(report_songs.c.mbid == mbid)
                 row = (await conn.execute(query)).mappings().one_or_none()
@@ -63,13 +63,13 @@ class SongRepository:
         family = family.union(
             sa.select(report_songs.c.mbid).join(family, report_songs.c.merged_into == family.c.mbid)
         )
-        async with self._transaction() as conn:
+        async with self.transaction() as conn:
             found = (await conn.execute(sa.select(family.c.mbid))).scalars().all()
         return [survivor, *(other for other in found if other != survivor)]
 
     async def save_song(self, song: SongFacts, *, requested: UUID, retrieved_at: datetime) -> None:
         """Store looked-up facts. If `requested` was merged into this song, remember that."""
-        async with self._transaction() as conn:
+        async with self.transaction() as conn:
             await _upsert(conn, [song], retrieved_at=retrieved_at, is_complete=True)
             # The surviving recording is authoritative, whatever an earlier answer said.
             await conn.execute(
@@ -91,12 +91,12 @@ class SongRepository:
     async def save_songs(
         self, songs: Sequence[SongFacts], *, retrieved_at: datetime, is_complete: bool
     ) -> None:
-        async with self._transaction() as conn:
+        async with self.transaction() as conn:
             await _upsert(conn, songs, retrieved_at=retrieved_at, is_complete=is_complete)
 
     async def get_search(self, provider: str, query_hash: bytes) -> CachedSearch | None:
         cache = song_search_cache.c
-        async with self._transaction() as conn:
+        async with self.transaction() as conn:
             entry = (
                 await conn.execute(
                     sa.select(cache.song_mbids, cache.retrieved_at).where(
@@ -132,7 +132,7 @@ class SongRepository:
             song_mbids=list(song_mbids),
             retrieved_at=retrieved_at,
         )
-        async with self._transaction() as conn:
+        async with self.transaction() as conn:
             await conn.execute(
                 statement.on_conflict_do_update(
                     index_elements=["provider", "query_hash"],
@@ -149,7 +149,7 @@ class SongRepository:
             )
 
     @asynccontextmanager
-    async def _transaction(self) -> AsyncIterator[AsyncConnection]:
+    async def transaction(self) -> AsyncIterator[AsyncConnection]:
         try:
             async with self._engine.begin() as conn:
                 yield conn

@@ -12,7 +12,7 @@ The product owner wants users to search for mainstream songs (for example by Ari
 - **Main feature:** search for a song, get a report.
 - **MusicBrainz** supplies search and song identity: title, artist, album, year.
 - **Jamendo** music is the training side, through the MTG-Jamendo research dataset (mood/theme tags), next to DEAM (valence/arousal ratings). It also stays the source of full in-app playback.
-- **Mainstream songs** open in the user's own music app through outbound links. We do not play or analyse their audio.
+- **Mainstream songs** open in the user's own music app through outbound links. We do not play or analyse their audio. *(Changed by [ADR-012](0012-youtube-player-for-songs.md): they also play in YouTube's own player.)*
 - **Report content:** MusicBrainz facts; AcousticBrainz features where they exist, labelled as estimates; listener mood ratings; the user's own check-in patterns, worded as patterns and not causes. Missing data is shown as "not enough data yet".
 
 ## Consequences
