@@ -226,7 +226,7 @@ def spike_song_listens(
     output: Path,
     min_listens: Annotated[
         int, typer.Option(help="Ask for songs of artists with at least this many listens.")
-    ] = 1_000,
+    ] = 3_000,
     cap: Annotated[int, typer.Option(help="Most songs to ask for per artist.")] = 2_000,
     dry_run: Annotated[
         bool, typer.Option(help="Only say how many songs would be asked for.")

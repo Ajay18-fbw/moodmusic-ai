@@ -36,7 +36,7 @@ WORKERS = 4
 MIN_INTERVAL_SECONDS = 0.4  # the published limit is 30 requests per 10 seconds
 MAX_REFUSALS = 8  # "busy" answers in a row; each wait is twice as long
 MAX_LOST_CONNECTIONS = 40  # about half of the connections failed on 2026-12-23
-MIN_ARTIST_LISTENS = 1_000
+MIN_ARTIST_LISTENS = 3_000
 MAX_SONGS_PER_ARTIST = 2_000
 """Composers and "various artists" have far more; only their most recorded songs are asked for."""
 
