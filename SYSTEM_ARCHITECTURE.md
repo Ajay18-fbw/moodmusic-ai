@@ -132,7 +132,7 @@ Rules:
 | `playback` | (uses `catalog`, writes `activity.plays`) | Resolve a playable source, log plays |
 | `intelligence` | `intel` | Audio features, emotion predictions, embeddings, model registry mirror, similar tracks |
 | `mood` | `wellbeing` | Check-ins, daily logs, ephemeral handling, consent enforcement |
-| `feedback` | `activity` | Feedback events, ratings state, "did this fit?" ratings |
+| `feedback` | `activity` | Song mood ratings, feedback events, ratings state, "did this fit?" ratings |
 | `library` | `activity` | Library saves, playlists |
 | `recommendations` | `reco` | Context assembly, candidates, scoring, re-ranking, explanations, logging, taste profiles |
 | `insights` | (reads `wellbeing`, `activity`) | On-read descriptive statistics, sufficiency checks, template rendering |

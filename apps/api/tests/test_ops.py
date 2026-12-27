@@ -61,7 +61,12 @@ def test_docs_are_served_outside_production(client: TestClient) -> None:
 
 def test_docs_are_disabled_in_production() -> None:
     settings = Settings(
-        database_url=SecretStr(UNREACHABLE), environment=Environment.PRODUCTION, log_json=True
+        database_url=SecretStr(UNREACHABLE),
+        environment=Environment.PRODUCTION,
+        jwt_secret=SecretStr("j" * 32),
+        pseudonym_key=SecretStr("p" * 32),
+        app_origin="https://app.example",
+        log_json=True,
     )
     with TestClient(create_app(settings)) as client:
         assert client.get("/api/v1/docs").status_code == 404

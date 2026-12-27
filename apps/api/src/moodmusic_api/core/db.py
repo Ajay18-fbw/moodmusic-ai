@@ -2,15 +2,18 @@
 
 from __future__ import annotations
 
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from alembic.config import Config
 from alembic.script import ScriptDirectory
 from sqlalchemy import text
-from sqlalchemy.exc import DBAPIError, OperationalError, ProgrammingError
-from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
+from sqlalchemy.exc import DBAPIError, InterfaceError, OperationalError, ProgrammingError
+from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, create_async_engine
 
 from moodmusic_api.core.config import Settings
+from moodmusic_api.core.errors import ServiceUnavailableError
 
 # apps/api/migrations (this file is apps/api/src/moodmusic_api/core/db.py)
 MIGRATIONS_DIR = Path(__file__).resolve().parents[3] / "migrations"
@@ -23,6 +26,16 @@ def create_engine(settings: Settings) -> AsyncEngine:
         pool_pre_ping=True,
         connect_args={"timeout": settings.db_connect_timeout_seconds},
     )
+
+
+@asynccontextmanager
+async def transaction(engine: AsyncEngine) -> AsyncIterator[AsyncConnection]:
+    """One transaction. An unreachable database becomes a 503 problem response."""
+    try:
+        async with engine.begin() as conn:
+            yield conn
+    except (OSError, TimeoutError, OperationalError, InterfaceError) as exc:
+        raise ServiceUnavailableError("The database is not reachable right now.") from exc
 
 
 def expected_migration_head() -> str | None:

@@ -13,6 +13,10 @@ dependencies = [
   "asyncpg>=0.30",
   "alembic>=1.14",
   "structlog>=24.4",
+  "argon2-cffi>=23.1",
+  "pyjwt>=2.10",
+  "email-validator>=2.2",
+  "tzdata>=2025.2",  # Windows has no time zone database, and slim Linux images lack old zone names
   "httpx>=0.28",
 ]
 

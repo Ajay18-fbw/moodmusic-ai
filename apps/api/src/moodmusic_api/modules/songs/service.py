@@ -127,6 +127,10 @@ class SongService:
         await self._repository.save_song(song, requested=target, retrieved_at=result.retrieved_at)
         return ReportOutcome(StoredSong(song, result.retrieved_at, True), Freshness.LIVE)
 
+    async def recording_ids(self, mbid: UUID) -> list[UUID]:
+        """Every ID of a stored song, the current one first. Empty if no report was opened."""
+        return await self._repository.recording_ids(mbid)
+
 
 def normalise_query(query: str) -> str:
     """Same words, same cache entry: Unicode form, case and spacing do not matter."""
