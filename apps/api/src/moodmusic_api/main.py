@@ -24,9 +24,11 @@ from moodmusic_api.modules.playback.service import PlaybackService
 from moodmusic_api.modules.songs.repository import SongRepository
 from moodmusic_api.modules.songs.router import router as songs_router
 from moodmusic_api.modules.songs.service import SongService
+from moodmusic_api.modules.songs.videos import VideoService
 from moodmusic_api.providers.base import PlaybackProvider
 from moodmusic_api.providers.jamendo import JamendoPlaybackProvider
 from moodmusic_api.providers.musicbrainz import MusicBrainzClient
+from moodmusic_api.providers.youtube import YouTubeClient
 
 API_PREFIX = "/api/v1"
 
@@ -36,6 +38,7 @@ def create_app(
     *,
     musicbrainz_transport: httpx.AsyncBaseTransport | None = None,
     jamendo_transport: httpx.AsyncBaseTransport | None = None,
+    youtube_transport: httpx.AsyncBaseTransport | None = None,
 ) -> FastAPI:
     """Build the app. The transports let tests replace the network."""
     settings = settings or get_settings()
@@ -52,8 +55,19 @@ def create_app(
             transport=musicbrainz_transport,
         )
         # A local search index replaces `search` here; lookups stay with MusicBrainz.
+        song_repository = SongRepository(app.state.engine)
         app.state.songs = SongService(
-            repository=SongRepository(app.state.engine), search=musicbrainz, lookup=musicbrainz
+            repository=song_repository, search=musicbrainz, lookup=musicbrainz
+        )
+        youtube_client = httpx.AsyncClient(transport=youtube_transport)
+        if settings.youtube_api_key is None:
+            log.warning("youtube.not_configured", missing="MM_YOUTUBE_API_KEY")
+        app.state.videos = VideoService(
+            repository=song_repository,
+            songs=app.state.songs,
+            youtube=YouTubeClient(youtube_client, settings.youtube_api_key)
+            if settings.youtube_api_key
+            else None,
         )
         jamendo_client = httpx.AsyncClient(
             transport=jamendo_transport, headers={"User-Agent": f"moodmusic/{settings.version}"}
@@ -75,6 +89,7 @@ def create_app(
         finally:
             await musicbrainz.aclose()
             await jamendo_client.aclose()
+            await youtube_client.aclose()
             await app.state.engine.dispose()
             log.info("app.stopped")
 

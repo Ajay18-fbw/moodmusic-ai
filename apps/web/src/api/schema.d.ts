@@ -208,6 +208,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/songs/{mbid}/videos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * YouTube videos that may play this song, the likeliest first
+         * @description Ask only when somebody wants to play the song: Google allows 100 new searches a day.
+         */
+        get: operations["song_videos_api_v1_songs__mbid__videos_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tracks/{track_id}": {
         parameters: {
             query?: never;
@@ -390,6 +410,20 @@ export interface components {
              */
             status: "not_enough_data";
         };
+        /** NoSongVideos */
+        NoSongVideos: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "unavailable";
+            reason: components["schemas"]["NoVideoReason"];
+        };
+        /**
+         * NoVideoReason
+         * @enum {string}
+         */
+        NoVideoReason: "not_found" | "quota_used_up" | "provider_down" | "not_configured";
         /** Notice */
         Notice: {
             /**
@@ -491,6 +525,27 @@ export interface components {
             title: string;
             /** Version */
             version: string | null;
+        };
+        /** SongVideo */
+        SongVideo: {
+            /** Channel */
+            channel: string;
+            /** Duration Ms */
+            duration_ms: number | null;
+            /** Title */
+            title: string;
+            /** Video Id */
+            video_id: string;
+        };
+        /** SongVideos */
+        SongVideos: {
+            /** Items */
+            items: components["schemas"]["SongVideo"][];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "videos";
         };
         /** StreamPlayback */
         StreamPlayback: {
@@ -1085,6 +1140,58 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SongReportResponse"];
+                };
+            };
+            /** @description Not signed in (problem details) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description MusicBrainz has no such recording (problem details) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description MusicBrainz or the database is unavailable and nothing is stored (problem details; `reason` and `Retry-After` when MusicBrainz is the cause) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    song_videos_api_v1_songs__mbid__videos_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mbid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SongVideos"] | components["schemas"]["NoSongVideos"];
                 };
             };
             /** @description Not signed in (problem details) */

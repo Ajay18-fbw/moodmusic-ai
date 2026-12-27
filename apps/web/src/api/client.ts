@@ -11,6 +11,7 @@ export type HealthResponse = components["schemas"]["HealthResponse"];
 export type SongSearchResponse = components["schemas"]["SongSearchResponse"];
 export type SongSummary = components["schemas"]["SongSummary"];
 export type SongReportResponse = components["schemas"]["SongReportResponse"];
+export type SongVideosResponse = components["schemas"]["SongVideos"] | components["schemas"]["NoSongVideos"];
 export type FactSource = components["schemas"]["FactSource"];
 export type Track = components["schemas"]["Track"];
 export type TrackPage = components["schemas"]["TrackPage"];
