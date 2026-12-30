@@ -51,6 +51,8 @@ py -m uv run mm-ml spike song-index <canonical_musicbrainz_data.csv> <songs.db> 
 py -m uv run mm-ml spike song-search <songs.db>
 ```
 
+These commands now build the improved search of section 6, so they no longer reproduce this table.
+
 | Typed | Searches | Right song first | In the first ten | Median time | Slowest |
 |---|---|---|---|---|---|
 | Title and artist | 51 | **50** | **50** | 6.7 ms | 2,326 ms |
@@ -65,3 +67,36 @@ A second run found the same songs, with medians of 1.8, 11.3 and 1.9 ms and a sl
 4. **One search is slow.** "Dil Luteya Jazzy B" took over two seconds; the next slowest with title and artist took 67 ms in a separate check. The likely cause: the last word may be unfinished, so "B" matches every word that starts with b.
 
 **Conclusion:** a local copy can replace live search when people type title and artist. Before it goes into the API it needs a popularity signal for title-only searches and typo tolerance (for example trigram matching). These are 51 famous songs and 17 hand-written misspellings, so treat the numbers as a first check.
+
+## 6. Popularity ranking and misspellings (2026-12-30)
+
+Same dump, same song lists. Two things are new.
+
+**Popularity: how often a song is listened to on ListenBrainz** (CC0). There is no ready-made download of these counts, so `mm-ml spike song-listens` asks the public API, within its published limit.
+
+- It has a total for each of the 1,998,397 artists. It then asked for the songs of every artist with at least 3,000 listens, up to 2,000 songs each: 13,767,541 songs, of which 10,675,805 have listens.
+- The counts of a song's other recordings are added. The Beatles' "Yesterday" has 2,675 listens on its main ID and about 2 million on the others.
+- 12,621,210 more songs have an **estimate**: their artist's listens, shared out over the artist's songs. Estimates alone are weaker. Among songs with the same title they put 33 of the 51 wanted songs first; real counts put 39 first.
+
+**Misspellings:** a typed word also stands for words that sound alike in romanised Hindi and Punjabi ("chana", "channa"), or that differ by one letter. One space too many or too few is tried when nothing matches as typed.
+
+The index has 32,314,037 songs in 6.9 GB and took 47.7 minutes to build.
+
+| Typed | Test songs: first | first ten | Held-out songs: first | first ten |
+|---|---|---|---|---|
+| Title and artist | **49 of 51** (was 50) | 50 | **29 of 30** | 30 |
+| Title only | **39 of 51** (was 15) | 46 | **18 of 30** | 25 |
+| Misspelled | **16 of 17** (was 4) | 16 | **26 of 30** | 27 |
+
+The [30 held-out songs](../../ml/configs/song_search_holdout_songs.csv) and [misspellings](../../ml/configs/song_search_holdout_typos.csv) were written before any result was seen, and were not used to choose the ranking values. The test songs were, so the held-out numbers are the fairer ones.
+
+**Speed** on a developer laptop running on battery with a slowed processor: medians of 73 to 98 ms, slowest 427 ms. For 705 unfinished searches, as somebody types, the median is 56 ms, 95% take under 174 ms and the slowest took 963 ms ("Birds of a Feat"). The files had been read before, so this is not the speed right after a restart. The search got slower than in section 5 because it also looks for other spellings.
+
+1. **Common titles stay hard for Punjabi songs.** "Lover", "Levels", "Insane" and "Lemonade" are also titles of songs with far more ListenBrainz listens, whose users are mostly not in India. The title with the first letters of the artist finds the Punjabi song.
+2. **Title and artist lost one first place** to a better answer: "Yeh Sham Mastani", the same Kishore Kumar song under a more popular spelling.
+3. **"Don't Look" by Karan Aujla is not in the dump**, so no ranking can find it.
+4. **Still missed:** "chaiya chaiya", and in the held-out list "tumse hi" (for "Tum Se Hi"), "dil diya gallan" and "karan ojla", each typed with the rest of the name.
+
+**Ranking values.** 5,880 combinations were compared on the test songs. 3,290 of them give the best result, so the exact values matter little; round ones from the middle of the good range were taken.
+
+**Conclusion:** good enough for the API, which uses it when `MM_SONG_INDEX` is set. A preference for the user's own language would help the common titles most.
