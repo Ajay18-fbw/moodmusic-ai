@@ -32,13 +32,13 @@ MAX_TYPED_WORDS = 16
 SPELLING_SECONDS = 1.0
 """Correcting spellings stops after this time; what was found by then is returned."""
 
-# Ranking points. One point equals twice as many listens.
-EXTRA_WORD = 2.0  # a title word nobody typed: another song, or a longer title
+# Ranking points. One point equals twice as many listens. Chosen in SPIKE-M1A.md section 6.
+EXTRA_WORD = 4.0  # a title word nobody typed: another song, or a longer title
 EXTRA_NOTE = 1.0  # a note in brackets or after a dash: a remix, a live version, a film
 UNFINISHED_WORD = 0.5
 MISSING_LETTER = 8.0  # no word starts with the single letter typed last
 SAME_SOUND = 2.0  # a typed word was read as a similar-sounding one
-OTHER_LETTERS = 4.0  # a typed word was changed by a letter, split or joined
+OTHER_LETTERS = 6.0  # a typed word was changed by a letter, split or joined
 OTHER_START = 4.0  # added when the first letter changed: people rarely get that one wrong
 
 
@@ -102,12 +102,14 @@ class SongIndex:
             return []
         ranked: dict[str, tuple[float, int, Hit]] = {}
         self._collect(_as_typed(wanted), 0.0, ranked)
+        spaces_are_right = bool(ranked)
         try:
             with self._time_limit(SPELLING_SECONDS):
                 self._spelled.clear()
                 self._collect(self._respelled(wanted), 0.0, ranked)
-                for regrouped in self._regrouped(wanted):
-                    self._collect(self._respelled(regrouped), OTHER_LETTERS, ranked)
+                if not spaces_are_right:
+                    for regrouped in self._regrouped(wanted):
+                        self._collect(self._respelled(regrouped), OTHER_LETTERS, ranked)
         except sqlite3.OperationalError as exc:
             if exc.sqlite_errorcode != sqlite3.SQLITE_INTERRUPT:
                 raise
