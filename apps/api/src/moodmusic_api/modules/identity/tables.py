@@ -18,7 +18,10 @@ users = sa.Table(
     sa.Column("role", sa.Text()),
     sa.Column("status", sa.Text()),
     sa.Column("age_confirmed_at", sa.DateTime(timezone=True)),
+    sa.Column("email_verified_at", sa.DateTime(timezone=True)),
     sa.Column("onboarding_completed_at", sa.DateTime(timezone=True)),
+    sa.Column("deletion_requested_at", sa.DateTime(timezone=True)),
+    sa.Column("created_at", sa.DateTime(timezone=True)),
     schema="identity",
 )
 
@@ -31,6 +34,7 @@ auth_sessions = sa.Table(
     sa.Column("family_started_at", sa.DateTime(timezone=True)),
     sa.Column("refresh_token_hash", sa.LargeBinary()),
     sa.Column("user_agent_summary", sa.Text()),
+    sa.Column("issued_at", sa.DateTime(timezone=True)),
     sa.Column("expires_at", sa.DateTime(timezone=True)),
     sa.Column("rotated_at", sa.DateTime(timezone=True)),
     sa.Column("revoked_at", sa.DateTime(timezone=True)),

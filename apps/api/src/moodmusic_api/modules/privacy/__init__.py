@@ -1,1 +1,1 @@
-"""Audit events now; export and deletion workflows later in M2."""
+"""Audit events, data export and account deletion."""

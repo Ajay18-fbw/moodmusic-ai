@@ -27,3 +27,7 @@ User-triggered work that takes seconds, such as exports, is queued as a row (`op
 
 - **Celery + Redis, or arq:** premature for the MVP's workload.
 - **In-process background tasks in the API:** lost on restart and harder to lock across replicas.
+
+## Update (2026-12-27)
+
+The scheduler container does not exist yet, but accounts must be deleted on time. Until it does, the API process runs the account purge at start and every hour. It is idempotent and takes row locks, so moving it to the scheduler later only needs a CLI command. Exports are small enough to build within the request, so they are not queued.
