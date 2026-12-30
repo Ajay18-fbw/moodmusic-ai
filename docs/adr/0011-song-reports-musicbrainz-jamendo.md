@@ -24,4 +24,4 @@ The product owner wants users to search for mainstream songs (for example by Ari
 ## Open checks
 
 - AcousticBrainz: **measured 2026-12-22** ([SPIKE-M1A](../experiments/SPIKE-M1A.md)). It covers 23 of 51 well-known songs, only 2 of 17 Punjabi ones and none from 2022 on, and some moods are plainly wrong. Recommendation: do not show its moods.
-- MusicBrainz knew all 51 songs, but its live API refused more than half of our requests. Recommendation: search a local copy of its CC0 canonical metadata (2 GB) and use the API only for details such as the year.
+- MusicBrainz knew all 51 songs, but its live API refused more than half of our requests. Recommendation: search a local copy of its CC0 canonical metadata (2 GB) and use the API only for details such as the year. **Built 2026-12-30**, ranked by ListenBrainz listen counts (CC0).

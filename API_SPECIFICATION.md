@@ -171,6 +171,7 @@ Mainstream songs identified through MusicBrainz ([ADR-011](docs/adr/0011-song-re
 | Method | Path | Auth | Rel | Purpose |
 |---|---|---|---|---|
 | GET | `/songs/search?q=&limit=` | U | MVP | Search any song by title and/or artist |
+| GET | `/songs/suggestions?q=&limit=` | U | MVP | Songs to offer while somebody types |
 | GET | `/songs/{mbid}/report` | U | MVP | Facts with their sources, the listener mood summary, and your own rating |
 | PUT / DELETE | `/songs/{mbid}/mood-rating` | U | MVP | Rate the song's mood in one tap, or take the rating back |
 | GET | `/songs/{mbid}/videos` | U | MVP | YouTube videos that may play the song. Ask only when somebody presses Play |
@@ -540,6 +541,14 @@ With too little data: `"trends_available": false`, and a card with `"code": "nee
 }
 ```
 
+`GET /api/v1/songs/suggestions?q=tum%20h&limit=6` (`limit` 1 to 10)
+
+```json
+{ "items": [{ "mbid": "3f1c…", "title": "Tum Hi Ho", "artist": "Arijit Singh" }] }
+```
+
+Suggestions never wait for MusicBrainz. They come from the local search file; without one, only songs that were found before are offered. The last word may be unfinished.
+
 `GET /api/v1/songs/{mbid}/report`
 
 ```json
@@ -566,6 +575,7 @@ With too little data: `"trends_available": false`, and a card with `"code": "nee
 - **`album`** is the earliest official album or EP. Compilations and DJ mixes do not count. A song released only as a single has no album.
 - **`mbid`** can differ from the requested one when MusicBrainz merged two recordings.
 - **`freshness`** is `live`, `cached` (searches 7 days, songs 30 days) or `stale`.
+- **Local search file:** when the server has one (`MM_SONG_INDEX`), searches use it instead of MusicBrainz. Results are ranked by popularity and forgive misspellings. `retrieved_at` is then the date of the file's data, and `album`, `first_release_year` and `artists` are empty in search results; the report fills them in.
 - **When MusicBrainz is down:** stored data is returned as `stale` with a `notice` (`code: "provider_unavailable"`). With nothing stored, the answer is `503 provider-unavailable` with `provider: "musicbrainz"`, `reason` (`busy`, `unavailable` or `not_configured`) and usually `Retry-After`.
 
 `PUT /api/v1/songs/{mbid}/mood-rating` with `{ "mood": "calm" }`, or `DELETE` on the same path

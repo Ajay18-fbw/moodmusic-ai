@@ -328,6 +328,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/songs/suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Songs to offer while somebody types */
+        get: operations["suggest_songs_api_v1_songs_suggestions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/songs/{mbid}/mood-rating": {
         parameters: {
             query?: never;
@@ -882,6 +899,23 @@ export interface components {
              * Format: date-time
              */
             retrieved_at: string;
+        };
+        /** SongSuggestion */
+        SongSuggestion: {
+            /** Artist */
+            artist: string;
+            /**
+             * Mbid
+             * Format: uuid
+             */
+            mbid: string;
+            /** Title */
+            title: string;
+        };
+        /** SongSuggestions */
+        SongSuggestions: {
+            /** Items */
+            items: components["schemas"]["SongSuggestion"][];
         };
         /** SongSummary */
         SongSummary: {
@@ -1851,6 +1885,53 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SongSearchResponse"];
+                };
+            };
+            /** @description Not signed in (problem details) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description MusicBrainz or the database is unavailable and nothing is stored (problem details; `reason` and `Retry-After` when MusicBrainz is the cause) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    suggest_songs_api_v1_songs_suggestions_get: {
+        parameters: {
+            query: {
+                /** @description What was typed so far */
+                q: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SongSuggestions"];
                 };
             };
             /** @description Not signed in (problem details) */

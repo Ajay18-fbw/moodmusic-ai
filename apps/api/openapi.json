@@ -1089,6 +1089,46 @@
         "title": "SongSearchResponse",
         "type": "object"
       },
+      "SongSuggestion": {
+        "properties": {
+          "artist": {
+            "title": "Artist",
+            "type": "string"
+          },
+          "mbid": {
+            "format": "uuid",
+            "title": "Mbid",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "mbid",
+          "title",
+          "artist"
+        ],
+        "title": "SongSuggestion",
+        "type": "object"
+      },
+      "SongSuggestions": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SongSuggestion"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "SongSuggestions",
+        "type": "object"
+      },
       "SongSummary": {
         "properties": {
           "album": {
@@ -2584,6 +2624,75 @@
           }
         ],
         "summary": "Search any song by title and artist",
+        "tags": [
+          "songs"
+        ]
+      }
+    },
+    "/api/v1/songs/suggestions": {
+      "get": {
+        "operationId": "suggest_songs_api_v1_songs_suggestions_get",
+        "parameters": [
+          {
+            "description": "What was typed so far",
+            "in": "query",
+            "name": "q",
+            "required": true,
+            "schema": {
+              "description": "What was typed so far",
+              "maxLength": 120,
+              "minLength": 1,
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 6,
+              "maximum": 10,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SongSuggestions"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Not signed in (problem details)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "MusicBrainz or the database is unavailable and nothing is stored (problem details; `reason` and `Retry-After` when MusicBrainz is the cause)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Songs to offer while somebody types",
         "tags": [
           "songs"
         ]

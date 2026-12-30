@@ -64,6 +64,7 @@ export function MusicPage() {
         key={query}
         initialQuery={query}
         action="/discover/music"
+        suggest="music"
         name="Music"
         label="Title, artist, album or style"
         placeholder="Piano"

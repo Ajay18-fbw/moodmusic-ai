@@ -3,7 +3,7 @@
 # One lockfile (uv.lock) pins every Python dependency for reproducibility.
 
 [tool.uv.workspace]
-members = ["apps/api", "packages/moodmusic_core", "ml"]
+members = ["apps/api", "packages/moodmusic_core", "packages/moodmusic_song_index", "ml"]
 
 [dependency-groups]
 dev = [
@@ -37,7 +37,7 @@ select = [
 ignore = ["E501"]  # the formatter owns line length
 
 [tool.ruff.lint.isort]
-known-first-party = ["moodmusic_api", "moodmusic_core", "moodmusic_ml"]
+known-first-party = ["moodmusic_api", "moodmusic_core", "moodmusic_ml", "moodmusic_song_index"]
 
 [tool.ruff.lint.per-file-ignores]
 "**/tests/**" = ["S101", "S105", "S106", "S311"]  # asserts, dummy secrets, non-crypto random in tests
@@ -46,7 +46,7 @@ known-first-party = ["moodmusic_api", "moodmusic_core", "moodmusic_ml"]
 # ---------------------------------------------------------------- mypy
 [tool.mypy]
 python_version = "3.12"
-files = ["apps/api/src", "packages/moodmusic_core/src", "ml/src"]
+files = ["apps/api/src", "packages/moodmusic_core/src", "packages/moodmusic_song_index/src", "ml/src"]
 strict = true
 plugins = ["pydantic.mypy"]
 warn_unreachable = true
@@ -63,7 +63,7 @@ warn_return_any = false
 
 # ---------------------------------------------------------------- pytest
 [tool.pytest.ini_options]
-testpaths = ["apps/api/tests", "packages/moodmusic_core/tests", "ml/tests"]
+testpaths = ["apps/api/tests", "packages/moodmusic_core/tests", "packages/moodmusic_song_index/tests", "ml/tests"]
 addopts = ["-ra", "--import-mode=importlib", "--strict-markers"]
 markers = [
   "db: needs a PostgreSQL database (set MM_TEST_DATABASE_URL); skipped otherwise",

@@ -15,6 +15,7 @@ members = [
     "moodmusic-api",
     "moodmusic-core",
     "moodmusic-ml",
+    "moodmusic-song-index",
 ]
 
 [manifest.dependency-groups]
@@ -779,6 +780,7 @@ dependencies = [
     { name = "fastapi" },
     { name = "httpx" },
     { name = "moodmusic-core" },
+    { name = "moodmusic-song-index" },
     { name = "pydantic" },
     { name = "pydantic-settings" },
     { name = "pyjwt" },
@@ -797,6 +799,7 @@ requires-dist = [
     { name = "fastapi", specifier = ">=0.115" },
     { name = "httpx", specifier = ">=0.28" },
     { name = "moodmusic-core", editable = "packages/moodmusic_core" },
+    { name = "moodmusic-song-index", editable = "packages/moodmusic_song_index" },
     { name = "pydantic", specifier = ">=2.9" },
     { name = "pydantic-settings", specifier = ">=2.6" },
     { name = "pyjwt", specifier = ">=2.10" },
@@ -821,6 +824,7 @@ dependencies = [
     { name = "librosa", version = "1.0.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.13'" },
     { name = "librosa", version = "1.1.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.13'" },
     { name = "moodmusic-core" },
+    { name = "moodmusic-song-index" },
     { name = "numpy" },
     { name = "pandas" },
     { name = "pydantic" },
@@ -838,6 +842,7 @@ requires-dist = [
     { name = "joblib", specifier = ">=1.4" },
     { name = "librosa", specifier = ">=0.10.2" },
     { name = "moodmusic-core", editable = "packages/moodmusic_core" },
+    { name = "moodmusic-song-index", editable = "packages/moodmusic_song_index" },
     { name = "numpy", specifier = ">=2.0" },
     { name = "pandas", specifier = ">=2.2" },
     { name = "pydantic", specifier = ">=2.9" },
@@ -848,6 +853,11 @@ requires-dist = [
     { name = "soundfile", specifier = ">=0.12.1" },
     { name = "typer", specifier = ">=0.12" },
 ]
+
+[[package]]
+name = "moodmusic-song-index"
+version = "0.1.0"
+source = { editable = "packages/moodmusic_song_index" }
 
 [[package]]
 name = "msgpack"

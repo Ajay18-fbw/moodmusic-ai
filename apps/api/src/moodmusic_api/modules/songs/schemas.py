@@ -66,6 +66,16 @@ class SongSearchResponse(BaseModel):
     notice: Notice | None
 
 
+class SongSuggestion(BaseModel):
+    mbid: UUID
+    title: str
+    artist: str
+
+
+class SongSuggestions(BaseModel):
+    items: list[SongSuggestion]
+
+
 class SongFactsResponse(BaseModel):
     title: TextFact
     artist: TextFact

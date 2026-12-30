@@ -68,6 +68,7 @@ The product owner's preferred stack (React, Tailwind, FastAPI, PostgreSQL, Pytho
 
 - `ml/` is a separate uv workspace member with heavy dependencies (librosa, LightGBM, MLflow, and later PyTorch). It is **not** installed in the API image.
 - `packages/moodmusic_core` holds pure scoring, metrics and insights code, with NumPy as its only dependency. Both the API and the ML package depend on it.
+- `packages/moodmusic_song_index` holds the local song search (SQLite FTS5, standard library only). The ML package builds and measures the file; the API reads it.
 - **Data versioning:** manifests with SHA-256 checksums and content-hashed derived datasets ([ML_STRATEGY.md](ML_STRATEGY.md) §3.1). DVC is optional later.
 - **Notebooks** are for exploration only. Any result that matters is reimplemented in `src/` with tests and reproduced by a pipeline command.
 

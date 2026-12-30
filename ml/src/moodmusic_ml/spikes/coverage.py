@@ -10,7 +10,6 @@ import csv
 import json
 import re
 import time
-import unicodedata
 from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -18,6 +17,8 @@ from pathlib import Path
 from typing import Any
 
 import httpx
+
+from moodmusic_song_index.text import words
 
 MUSICBRAINZ = "https://musicbrainz.org/ws/2/recording"
 ACOUSTICBRAINZ = "https://acousticbrainz.org/api/v1"
@@ -45,14 +46,6 @@ def read_songs(path: Path) -> list[Song]:
             Song(row["language"], row["title"], row["artist"], int(row["year"]))
             for row in csv.DictReader(handle)
         ]
-
-
-def words(text: str) -> list[str]:
-    """Lower-case words without accents or punctuation; other scripts are kept."""
-    plain = "".join(
-        c for c in unicodedata.normalize("NFKD", text.casefold()) if not unicodedata.combining(c)
-    )
-    return re.sub(r"[^\w\s]|_", " ", re.sub(r"['\u2019.]", "", plain)).split()
 
 
 def closeness(song: Song, recording: Mapping[str, Any]) -> int:

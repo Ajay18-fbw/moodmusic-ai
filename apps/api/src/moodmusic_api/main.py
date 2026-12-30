@@ -39,6 +39,7 @@ from moodmusic_api.modules.songs.videos import VideoService
 from moodmusic_api.providers.base import PlaybackProvider
 from moodmusic_api.providers.jamendo import JamendoPlaybackProvider
 from moodmusic_api.providers.musicbrainz import MusicBrainzClient
+from moodmusic_api.providers.song_index import LocalSongSearch
 from moodmusic_api.providers.youtube import YouTubeClient
 
 API_PREFIX = "/api/v1"
@@ -59,6 +60,8 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        # First, so that a wrong path stops start-up before anything else is open.
+        local_search = LocalSongSearch(settings.song_index) if settings.song_index else None
         app.state.engine = create_engine(settings)
         musicbrainz = MusicBrainzClient(
             contact=settings.musicbrainz_contact,
@@ -66,10 +69,9 @@ def create_app(
             min_interval_seconds=settings.musicbrainz_min_interval_seconds,
             transport=musicbrainz_transport,
         )
-        # A local search index replaces `search` here; lookups stay with MusicBrainz.
         song_repository = SongRepository(app.state.engine)
         app.state.songs = SongService(
-            repository=song_repository, search=musicbrainz, lookup=musicbrainz
+            repository=song_repository, search=local_search or musicbrainz, lookup=musicbrainz
         )
         youtube_client = httpx.AsyncClient(transport=youtube_transport)
         if settings.youtube_api_key is None:
@@ -124,6 +126,8 @@ def create_app(
         finally:
             purging.cancel()
             await asyncio.gather(purging, return_exceptions=True)
+            if local_search is not None:
+                local_search.close()
             await musicbrainz.aclose()
             await jamendo_client.aclose()
             await youtube_client.aclose()
