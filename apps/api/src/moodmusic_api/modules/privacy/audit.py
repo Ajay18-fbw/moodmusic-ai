@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from datetime import timedelta
+from dataclasses import dataclass
+from datetime import datetime, timedelta
 from enum import StrEnum
 from uuid import UUID
 
@@ -28,6 +29,16 @@ class AuditAction(StrEnum):
     LOGIN_FAILED = "login_failed"
     LOGOUT = "logout"
     REFRESH_REUSE_DETECTED = "refresh_reuse_detected"
+    EXPORT_COMPLETED = "export_completed"
+    DELETION_REQUESTED = "deletion_requested"
+    DELETION_CANCELLED = "deletion_cancelled"
+    DELETION_COMPLETED = "deletion_completed"
+
+
+@dataclass(frozen=True, slots=True)
+class SecurityEvent:
+    action: str
+    happened_at: datetime
 
 
 class AuditLog:
@@ -46,3 +57,12 @@ class AuditLog:
         await conn.execute(
             sa.delete(_audit_events).where(_audit_events.c.created_at < sa.func.now() - KEEP_FOR)
         )
+
+    async def list_for(self, conn: AsyncConnection, user_id: UUID) -> list[SecurityEvent]:
+        c = _audit_events.c
+        rows = await conn.execute(
+            sa.select(c.action, c.created_at)
+            .where(c.actor_ref == self._pseudonyms.of(user_id))
+            .order_by(c.created_at)
+        )
+        return [SecurityEvent(row.action, row.created_at) for row in rows]

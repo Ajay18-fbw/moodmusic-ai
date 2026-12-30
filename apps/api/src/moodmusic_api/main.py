@@ -5,6 +5,7 @@ Run locally:  uv run uvicorn moodmusic_api.main:create_app --factory --reload
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -29,6 +30,8 @@ from moodmusic_api.modules.ops.router import router as ops_router
 from moodmusic_api.modules.playback.router import router as playback_router
 from moodmusic_api.modules.playback.service import PlaybackService
 from moodmusic_api.modules.privacy.audit import AuditLog
+from moodmusic_api.modules.privacy.router import router as privacy_router
+from moodmusic_api.modules.privacy.service import PrivacyService
 from moodmusic_api.modules.songs.repository import SongRepository
 from moodmusic_api.modules.songs.router import router as songs_router
 from moodmusic_api.modules.songs.service import SongService
@@ -84,13 +87,23 @@ def create_app(
         app.state.song_moods = SongMoodService(
             engine=app.state.engine, songs=app.state.songs, limiter=limiter
         )
+        pseudonyms = Pseudonyms.from_settings(settings)
+        audit = AuditLog(pseudonyms)
         app.state.identity = IdentityService(
             engine=app.state.engine,
             passwords=passwords or Passwords(),
             access_tokens=app.state.access_tokens,
-            audit=AuditLog(Pseudonyms.from_settings(settings)),
+            audit=audit,
             limiter=limiter,
             backoff=FailureBackoff(),
+        )
+        app.state.privacy = PrivacyService(
+            engine=app.state.engine,
+            identity=app.state.identity,
+            ratings=app.state.song_moods,
+            audit=audit,
+            pseudonyms=pseudonyms,
+            limiter=limiter,
         )
         jamendo_client = httpx.AsyncClient(
             transport=jamendo_transport, headers={"User-Agent": f"moodmusic/{settings.version}"}
@@ -107,9 +120,12 @@ def create_app(
         if settings.musicbrainz_contact is None:
             log.warning("musicbrainz.not_configured", missing="MM_MUSICBRAINZ_CONTACT")
         log.info("app.started", environment=settings.environment.value, version=settings.version)
+        purging = asyncio.create_task(app.state.privacy.keep_purging())
         try:
             yield
         finally:
+            purging.cancel()
+            await asyncio.gather(purging, return_exceptions=True)
             if local_search is not None:
                 local_search.close()
             await musicbrainz.aclose()
@@ -135,6 +151,7 @@ def create_app(
     for router in (
         auth_router,
         me_router,
+        privacy_router,
         songs_router,
         feedback_router,
         catalog_router,

@@ -23,9 +23,12 @@ const source = {
 };
 const missing = { status: "not_enough_data", value: null, message: "not enough data yet", source: null } as const;
 
+const CLOSED_UNTIL = "2027-01-03T12:00:00Z";
+
 /** A small stand-in for the API: one account, one song, tokens that can expire. */
 class FakeApi {
   hasCookie = false;
+  isClosed = false;
   token = 0;
   yours: SongMood | null = null;
   others = { happy: 0, sad: 1, calm: 3, energetic: 0 };
@@ -44,7 +47,9 @@ class FakeApi {
       return failure;
     }
     const headers = init.headers as Record<string, string>;
-    if (path.startsWith("/auth/re") || path === "/auth/login") {
+    if (path.startsWith("/auth/re") || path === "/auth/login" || path === "/auth/deletion/cancel") {
+      if (path === "/auth/login" && this.isClosed) return problem(409, { grace_period_ends: CLOSED_UNTIL });
+      if (path === "/auth/deletion/cancel") this.isClosed = false;
       if (path === "/auth/refresh") {
         expect(headers["X-Requested-With"]).toBe("moodmusic");
         if (!this.hasCookie) return problem(401);
@@ -64,6 +69,12 @@ class FakeApi {
       this.yours = init.method === "PUT" ? (JSON.parse(init.body as string) as { mood: SongMood }).mood : null;
       return json({ your_mood_rating: this.yours, listener_mood: this.summary() });
     }
+    if (call === "DELETE /me") {
+      this.hasCookie = false;
+      this.isClosed = true;
+      return json({ status: "pending_deletion", grace_period_ends: CLOSED_UNTIL }, 202);
+    }
+    if (call === "POST /me/export") return json({ schema_version: 1, exported_at: "2026-12-27T10:00:00Z" });
     if (path.endsWith("/report")) return json(this.report(isSignedIn));
     return problem(404);
   };
@@ -218,6 +229,88 @@ describe("session", () => {
     await user.click(screen.getByRole("button", { name: "Sign out" }));
     expect(await screen.findByText("You are not signed in.")).toBeInTheDocument();
     await expectNoAxeViolations(container);
+  });
+});
+
+describe("privacy and data", () => {
+  async function openSettings() {
+    api.hasCookie = true;
+    await restoreSession();
+    return openApp("/settings");
+  }
+
+  it("saves a copy of the user's data as a file", async () => {
+    const saved: { name: string; content: Blob }[] = [];
+    let content = new Blob();
+    vi.stubGlobal(
+      "URL",
+      Object.assign(URL, {
+        createObjectURL: (blob: Blob) => {
+          content = blob;
+          return "blob:data";
+        },
+        revokeObjectURL: () => undefined,
+      }),
+    );
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+      saved.push({ name: this.download, content });
+    });
+    await openSettings();
+    await userEvent.click(screen.getByRole("button", { name: "Download" }));
+    expect(await screen.findByText(/in your browser's downloads/)).toBeInTheDocument();
+    expect(saved).toHaveLength(1);
+    expect(saved[0]?.name).toBe("moodmusic-data-2026-12-27.json");
+    expect(saved[0]?.content.type).toBe("application/json");
+    vi.restoreAllMocks();
+  });
+
+  it("deletes the account after a password check, and lets the user come back", async () => {
+    const user = userEvent.setup();
+    const { container } = await openSettings();
+    await user.click(screen.getByRole("button", { name: "Delete account…" }));
+    const password = screen.getByLabelText("Your password, to confirm");
+    expect(screen.getByRole("form", { name: "Confirm the deletion" })).toHaveFocus();
+    await expectNoAxeViolations(container);
+
+    api.fail["DELETE /me"] = problem(422, {
+      errors: [{ loc: ["body", "password"], msg: "This is not your password.", code: "wrong_password" }],
+    });
+    await user.type(password, "wrong");
+    await user.click(screen.getByRole("button", { name: "Delete my account" }));
+    await waitFor(() => expect(password).toBeInvalid());
+    expect(screen.getByText(/Signed in as/)).toBeInTheDocument();
+
+    await user.clear(password);
+    await user.type(password, "plum lantern gravel");
+    await user.click(screen.getByRole("button", { name: "Delete my account" }));
+    const outcome = await screen.findByText(/Your account is closed/);
+    expect(outcome).toHaveTextContent("2027");
+    expect(outcome).toHaveFocus();
+    expect(screen.getByText("You are not signed in.")).toBeInTheDocument();
+    expect(api.bodies.at(-1)).toEqual({ password: "plum lantern gravel" });
+    await expectNoAxeViolations(container);
+
+    const main = within(screen.getByRole("main"));
+    await user.click(main.getByRole("link", { name: "Sign in" }));
+    await user.type(main.getByLabelText("Email"), "sam@example.com");
+    await user.type(main.getByLabelText("Password"), "plum lantern gravel");
+    await user.click(main.getByRole("button", { name: "Sign in" }));
+    expect(await main.findByText(/You asked to delete this account/)).toHaveTextContent("2027");
+    await expectNoAxeViolations(container);
+    await user.click(main.getByRole("button", { name: "Keep my account and sign in" }));
+    expect(await main.findByText(/Signed in as/)).toBeInTheDocument();
+    expect(main.queryByText(/Your account is closed/)).not.toBeInTheDocument();
+  });
+
+  it("deletes nothing when the user decides to keep the account", async () => {
+    const user = userEvent.setup();
+    await openSettings();
+    await user.click(screen.getByRole("button", { name: "Delete account…" }));
+    await user.type(screen.getByLabelText("Your password, to confirm"), "plum");
+    await user.click(screen.getByRole("button", { name: "Keep it" }));
+    expect(screen.queryByLabelText("Your password, to confirm")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Delete account…" })).toHaveFocus();
+    expect(api.calls).not.toContain("DELETE /me");
   });
 });
 

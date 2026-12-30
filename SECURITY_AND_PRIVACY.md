@@ -145,7 +145,7 @@ MoodMusic AI processes **self-reported mood, stress, focus, energy and sleep dat
 
 The retention schedule is in [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md) §10, and the export and deletion map is in §9. Key guarantees:
 
-- **Account deletion:** immediate deactivation and session revocation. A 7-day grace period (the user can cancel). Hard purge of all personal rows **within 30 days** of the request. De-identification of retained recommendation logs (if `product_analytics` was granted), otherwise deletion. Confirmation by email once email exists (P1).
+- **Account deletion:** immediate deactivation and session revocation. Needs the password again. A 7-day grace period (the user can cancel with email and password). Hard purge of all personal rows **within 30 days** of the request. De-identification of retained recommendation logs (if `product_analytics` was granted), otherwise deletion. Confirmation by email once email exists (P1).
 - **Granular deletion:** single check-ins, single history items, all history, all wellbeing data. Each is a **hard delete** and immediate.
 - **Backups** roll over within 35 days, which is disclosed as the maximum time deleted data may persist in backups. A restored backup is followed by re-applying the deletion log (`ops.data_requests`) before going live.
 - **Verification:** an automated deletion-completeness test in CI scans every table for the deleted user's ID.
@@ -154,8 +154,8 @@ The retention schedule is in [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md) §10, and 
 
 ## 9. Data export (portability)
 
-- `POST /me/export` produces a JSON file (schema `export-v1.json`, published) containing every user-owned table, with notes decrypted for the owner.
-- It is stored in a private bucket behind a **signed URL that expires after 7 days**, and deleted by a lifecycle rule. The download requires an authenticated session.
+- `POST /me/export` produces a JSON file (schema `export-v1.json`, published) containing every user-owned table, with notes decrypted for the owner. Password and session hashes are left out.
+- It is sent straight to the signed-in user, so **no copy is stored** on the server.
 - Rate-limited to 3 exports a day.
 
 ---

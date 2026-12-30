@@ -61,7 +61,7 @@ Validation: the password must be at least 12 characters, not on the common-passw
 
 - **200:** same shape as register, and sets the cookie.
 - **401** `invalid-credentials`: a single generic message for both an unknown email and a wrong password.
-- **409** `account-pending-deletion` (built with account deletion): the account is in its deletion grace period. The response body links to `POST /auth/deletion/cancel`.
+- **409** `account-pending-deletion`: the password is right, but the account is in its deletion grace period. The body has `cancel_url` (`POST /auth/deletion/cancel`) and `grace_period_ends`.
 
 #### `POST /auth/refresh` (cookie)
 
@@ -77,7 +77,7 @@ Revokes the session family and clears the cookie. Returns **204**.
 
 #### `POST /auth/deletion/cancel` (public)
 
-`{ "email": "…", "password": "…" }` cancels a pending deletion during the grace period. Returns **200** with tokens, like login.
+`{ "email": "…", "password": "…" }` cancels a pending deletion during the grace period. Returns **200** with tokens and the cookie, like login, and shares its limits. For an account that is not being deleted, it is a plain sign-in.
 
 #### Password reset and email verification (P1)
 
@@ -114,7 +114,7 @@ All errors use RFC 9457 problem details:
 | `consent-required` | 403 | The operation needs a consent the user hasn't granted | `purpose` |
 | `not-found` | 404 | The resource doesn't exist **or isn't visible to the caller** (no existence leak) | n/a |
 | `email-unavailable` | 409 | Registration with an existing email (MVP only) | n/a |
-| `account-pending-deletion` | 409 | Login during the deletion grace period | `cancel_url` |
+| `account-pending-deletion` | 409 | Login during the deletion grace period | `cancel_url`, `grace_period_ends` |
 | `conflict` | 409 | State conflict (e.g. a concurrent playlist edit) | n/a |
 | `payload-too-large` | 413 | Body over its limit (default 64 KB) | n/a |
 | `rate-limited` | 429 | Rate limit hit | `Retry-After` header |
@@ -143,8 +143,8 @@ Internal exception text, stack traces and SQL are **never** included in response
 | PUT | `/me/consents/{purpose}` | U | MVP | Grant or withdraw (`{"granted": bool}`) |
 | GET | `/onboarding/taste-grid` | U | MVP | ~24 playable tracks sampled across the Mood Field and genres |
 | POST | `/me/onboarding/taste` | U | MVP | Submit genres + liked track IDs; marks onboarding complete |
-| POST | `/me/export` | U | MVP | Start an export → `202 {request_id}` |
-| GET | `/me/export/{request_id}` | U | MVP | Status, and a signed download URL when ready (expires in 7 days) |
+| POST | `/me/export` | U | MVP | Everything stored about the user, as a JSON file |
+| GET | `/schemas/export-v1.json` | P | MVP | JSON Schema of that file |
 | DELETE | `/me/wellbeing` | U | MVP | Delete all check-ins and daily logs (hard delete) |
 | DELETE | `/me` | U | MVP | Request account deletion (`{"password": "…"}`) → `202` |
 
@@ -502,18 +502,22 @@ With too little data: `"trends_available": false`, and a card with `"code": "nee
 ### 5.11 Export and deletion
 
 ```json
-// POST /api/v1/me/export         → 202
-{ "request_id": "0193f3…", "status": "processing" }
-// GET /api/v1/me/export/0193f3…  → 200
-{ "request_id": "0193f3…", "status": "completed",
-  "download_url": "https://…signed…", "expires_at": "2026-12-27T18:30:00Z",
-  "schema_url": "/api/v1/schemas/export-v1.json" }
+// POST /api/v1/me/export         → 200, Content-Disposition: attachment
+{ "schema_version": 1, "exported_at": "2026-12-27T18:30:00Z",
+  "profile": { "id": "0193f1d2-…", "email": "sam@example.com", "display_name": "Sam", … },
+  "sign_ins": [{ "device": "Firefox on Windows", "signed_in_at": "…", "last_renewed_at": "…",
+                 "expires_at": "…", "ended_at": null, "end_reason": null }],
+  "song_mood_ratings": [{ "song_mbid": "…", "title": "…", "artist": "…", "mood": "calm",
+                          "rated_at": "…", "changed_at": "…" }],
+  "privacy_requests": [], "security_events": [{ "action": "login_success", "happened_at": "…" }] }
 
-// DELETE /api/v1/me   body: { "password": "…" }   → 202
-{ "status": "pending_deletion", "grace_period_ends": "2026-12-27T18:31:00Z",
-  "purge_by": "2027-01-19T18:31:00Z",
-  "note": "You can cancel by signing in before the grace period ends." }
+// DELETE /api/v1/me   body: { "password": "…" }   → 202, clears the cookie
+{ "status": "pending_deletion", "grace_period_ends": "2027-01-03T18:31:00Z" }
 ```
+
+- The export is built while the caller waits, because it is small. If it ever takes seconds, it moves to a background job with a download link. Its JSON Schema is public at `GET /schemas/export-v1.json`.
+- A wrong password on `DELETE /me` is a **422** on `password` with code `wrong_password`. A 401 would mean that the session has ended.
+- After `DELETE /me`, every session is over and sign-in answers 409. The hourly purge deletes the account once the grace period is over. Until that has happened, `POST /auth/deletion/cancel` still works.
 
 ---
 
@@ -603,7 +607,7 @@ At most 5 videos, all open to embedding. A matching title and length come first,
 
 ## 6. Rate limits
 
-These are in-process for the MVP's single instance and become Redis-backed when scaled. A 429 carries `Retry-After`; `RateLimit-*` headers (IETF draft) are not sent yet. **Built so far:** login, register, refresh and song mood ratings. Behind a reverse proxy, run uvicorn with `--proxy-headers` and `--forwarded-allow-ips`, or all users share one IP.
+These are in-process for the MVP's single instance and become Redis-backed when scaled. A 429 carries `Retry-After`; `RateLimit-*` headers (IETF draft) are not sent yet. **Built so far:** login, register, refresh, song mood ratings, export and the password check of `DELETE /me`. Behind a reverse proxy, run uvicorn with `--proxy-headers` and `--forwarded-allow-ips`, or all users share one IP.
 
 | Scope | Limit |
 |---|---|
@@ -615,6 +619,7 @@ These are in-process for the MVP's single instance and become Redis-backed when 
 | `GET /search` | 60/min per user |
 | `POST /feedback`, song mood ratings, `POST /plays`, `PATCH /plays/*` | 240/min per user |
 | `POST /me/export` | 3/day per user |
+| `DELETE /me` | 5/min per user, and the growing waits of login |
 | Companion messages (V2) | Configurable daily cap per user (default 50) + token budget |
 | Default (others) | 300/min per user |
 

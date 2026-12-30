@@ -1,6 +1,7 @@
 import { useApiVersion } from "../api/status";
 import { sectionByPath } from "../app/sections";
 import { AccountSection } from "../features/account/AccountSection";
+import { PrivacySection } from "../features/account/PrivacySection";
 
 function ApiStatus() {
   const version = useApiVersion();
@@ -35,6 +36,7 @@ export function SettingsPage() {
         <p className="max-w-prose text-fg-muted">{section.summary}</p>
       </header>
       <AccountSection />
+      <PrivacySection />
       <section aria-labelledby="build-heading" className="flex flex-col gap-3 rounded-2xl border border-line bg-surface p-5">
         <h2 id="build-heading" className="font-display text-xl font-semibold">
           About this build

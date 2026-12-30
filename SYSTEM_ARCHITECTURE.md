@@ -302,11 +302,13 @@ sequenceDiagram
     A->>P: request_deletion(user)
     P->>DB: users.status='pending_deletion', revoke all sessions, record ops.data_requests
     A-->>U: 202 Accepted (account inaccessible immediately)
-    S->>DB: daily purge job: for requests older than grace period (7 days) or user-confirmed
+    S->>DB: purge job: for requests older than the grace period (7 days)
     S->>DB: hard-delete all user-owned rows (cascade) in one transaction per user
     S->>DB: pseudonymise retained aggregates (recommendation logs → user_id NULL)
     S->>DB: ops.data_requests.status='completed' (no personal data kept)
 ```
+
+Until the scheduler container exists, the API process runs the purge itself: at start and then every hour. A run that is lost is made up by the next one, and row locks keep several instances from doing the same work twice. The API must therefore run at least once in the 23 days after the grace period.
 
 The grace period (7 days, during which the user may cancel by signing in and confirming) plus purge processing keeps completion **within 30 days** (FR-ACC-09). Backups age out within 35 days, as documented in the privacy notice.
 

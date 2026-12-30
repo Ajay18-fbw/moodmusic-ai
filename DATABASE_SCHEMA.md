@@ -725,11 +725,13 @@ CREATE TABLE ops.data_requests (
   subject_ref   text NOT NULL,                       -- HMAC(user_id)
   type          text NOT NULL CHECK (type IN ('export','deletion','wellbeing_deletion')),
   status        text NOT NULL CHECK (status IN ('pending','processing','completed','cancelled','failed')),
-  artifact_key  text,                                -- export file in object storage (expires 7 days)
+  artifact_key  text,                                -- unused while exports are sent directly
   requested_at  timestamptz NOT NULL DEFAULT now(),
   scheduled_for timestamptz,                          -- deletion purge time (grace period)
   completed_at  timestamptz
 );
+CREATE INDEX data_requests_user_idx ON ops.data_requests (user_id);
+CREATE UNIQUE INDEX data_requests_one_pending_uq ON ops.data_requests (user_id, type) WHERE status = 'pending';
 
 CREATE TABLE ops.job_runs (
   id           bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -753,7 +755,7 @@ CREATE TABLE ops.feature_flags (
 
 ## 9. User-owned data: export and deletion map
 
-Every table below is included in `GET /me/export` and is purged on account deletion. The automated "deletion completeness" test asserts that **no** row references the deleted user's ID afterwards in any table, apart from the explicit `SET NULL` de-identifications listed.
+Every table below is included in `POST /me/export` and is purged on account deletion. The automated "deletion completeness" test asserts that **no** row references the deleted user's ID afterwards in any table, apart from the explicit `SET NULL` de-identifications listed. The "export completeness" test fails when a table references `identity.users` and is not part of the export.
 
 | Table | Export | On account deletion | On wellbeing-only deletion |
 |---|---|---|---|
@@ -769,7 +771,7 @@ Every table below is included in `GET /me/export` and is purged on account delet
 | `reco.recommendation_requests` / `items` | yes (last 180 days) | With `product_analytics` granted: **de-identify** (`user_id`, `checkin_id`, `target_*` set to NULL). Otherwise: delete. | `checkin_id`, `target_*` set to NULL |
 | `reco.user_taste_profiles` | yes | cascade delete | n/a |
 | `companion.*` (V2) | yes (decrypted) | cascade delete | n/a |
-| `ops.data_requests` | n/a | `user_id` set to NULL (keeps `subject_ref`, type, dates) | n/a |
+| `ops.data_requests` | yes (type, status, dates) | `user_id` set to NULL (keeps `subject_ref`, type, dates) | n/a |
 | `ops.audit_events` | security events only | kept with pseudonymous `actor_ref` for 12 months | n/a |
 
 > **Withdrawing `mood_tracking` consent** stops collection immediately and schedules deletion of stored check-ins and daily logs after 30 days (`ops.data_requests.type='wellbeing_deletion'`). The user can export them first, or re-grant consent to cancel. Under GDPR-style rules, data held on the basis of consent should not be kept once consent is withdrawn and no other lawful basis exists.
@@ -780,14 +782,14 @@ Every table below is included in `GET /me/export` and is purged on account delet
 
 | Data | Retention | Mechanism |
 |---|---|---|
-| Account, profile, preferences | Life of the account. Purged within 30 days of a deletion request (7-day grace period + daily purge job). | `purge_deleted_accounts` job |
+| Account, profile, preferences | Life of the account. Purged within 30 days of a deletion request (7-day grace period + purge job). | `PrivacyService.purge_deleted_accounts`: at every API start, then hourly, until a scheduler exists |
 | Mood check-ins, daily logs | Until the user deletes them, withdraws consent (+30 days), or deletes the account | User action / `purge_wellbeing_requests` job |
 | Plays, feedback, library, playlists | Life of the account, or until the user deletes them | User action / cascade |
 | Recommendation logs | Identifiable for 180 days. After that: if the user granted `product_analytics`, de-identified (`user_id`, `checkin_id`, `target_*` set to NULL) and kept for 24 months for offline evaluation, then deleted. Otherwise deleted at 180 days ([SECURITY_AND_PRIVACY.md](SECURITY_AND_PRIVACY.md) §5.1). | `deidentify_reco_logs` and `expire_reco_logs` jobs |
 | Auth sessions | 30-day expiry. Rows deleted 30 days after expiry or revocation. | Until a scheduler exists: the user's old rows go at each sign-in. Later: `cleanup_sessions` job |
 | One-time tokens | Expire in 1 hour. Deleted after 7 days. | `cleanup_tokens` job |
 | Audit events | 12 months, pseudonymous actor | Until a scheduler exists: when a new event is written. Later: `expire_audit_events` job |
-| Export artefacts | 7 days, private bucket, signed URL | Object lifecycle rule |
+| Export files | Not stored. The file goes straight to the user. | n/a |
 | Companion conversations (V2) | 30 days by default. User can delete sooner. | `expire_companion` job |
 | Application logs | 30 days, contain no personal data | Log platform setting |
 | Database backups | 35-day rolling window. Documented in the privacy notice as the maximum lag for deletion. | Provider configuration |

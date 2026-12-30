@@ -5,8 +5,9 @@ A rating describes the song, never the listener's own mood (ADR-007).
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
+from datetime import datetime
 from enum import StrEnum
 from typing import Protocol
 from uuid import UUID
@@ -38,9 +39,23 @@ class MoodSummary:
     your_mood: SongMood | None
 
 
+@dataclass(frozen=True, slots=True)
+class OwnRating:
+    song_mbid: UUID
+    title: str
+    artist: str
+    mood: SongMood
+    rated_at: datetime
+    changed_at: datetime
+
+
 class SongDirectory(Protocol):
     async def recording_ids(self, mbid: UUID) -> Sequence[UUID]:
         """The song's current ID, then the IDs merged into it. Empty if the song is unknown."""
+        ...
+
+    async def names(self, mbids: Collection[UUID]) -> dict[UUID, tuple[str, str]]:
+        """Title and artist by ID."""
         ...
 
 
@@ -74,6 +89,22 @@ class SongMoodService:
         async with transaction(self._engine) as conn:
             await repository.delete_moods(conn, user_id, mbids)
             return await _summarise(conn, mbids, user_id)
+
+    async def list_own(self, user_id: UUID) -> list[OwnRating]:
+        async with transaction(self._engine) as conn:
+            ratings = await repository.list_ratings(conn, user_id)
+        names = await self._songs.names({rating.song_mbid for rating in ratings})
+        return [
+            OwnRating(
+                song_mbid=rating.song_mbid,
+                title=names[rating.song_mbid][0],
+                artist=names[rating.song_mbid][1],
+                mood=SongMood(rating.mood),
+                rated_at=rating.created_at,
+                changed_at=rating.updated_at,
+            )
+            for rating in ratings
+        ]
 
     async def _recording_ids(self, mbid: UUID) -> Sequence[UUID]:
         mbids = await self._songs.recording_ids(mbid)

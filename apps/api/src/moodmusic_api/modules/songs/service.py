@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import unicodedata
+from collections.abc import Collection
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
@@ -148,6 +149,10 @@ class SongService:
     async def recording_ids(self, mbid: UUID) -> list[UUID]:
         """Every ID of a stored song, the current one first. Empty if no report was opened."""
         return await self._repository.recording_ids(mbid)
+
+    async def names(self, mbids: Collection[UUID]) -> dict[UUID, tuple[str, str]]:
+        """Title and artist of stored songs."""
+        return await self._repository.get_names(mbids)
 
 
 def normalise_query(query: str) -> str:
