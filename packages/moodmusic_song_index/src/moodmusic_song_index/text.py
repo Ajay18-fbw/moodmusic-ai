@@ -28,9 +28,11 @@ _REPEATED = re.compile(r"(.)\1+")
 
 def words(text: str) -> list[str]:
     """Lower-case words without accents or punctuation; other scripts are kept."""
-    plain = "".join(
-        c for c in unicodedata.normalize("NFKD", text.casefold()) if not unicodedata.combining(c)
-    )
+    plain = text.casefold()
+    if not plain.isascii():
+        plain = "".join(
+            c for c in unicodedata.normalize("NFKD", plain) if not unicodedata.combining(c)
+        )
     return _NOT_A_WORD.sub(" ", _APOSTROPHES_AND_DOTS.sub("", plain)).split()
 
 

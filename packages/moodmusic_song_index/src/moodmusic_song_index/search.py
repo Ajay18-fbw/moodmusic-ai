@@ -24,8 +24,10 @@ from moodmusic_song_index.text import (
 
 CANDIDATES = 400
 """Most popular matches that are read and ranked, per way of reading the search."""
-MAX_SPELLINGS = 12
-MAX_REGROUPINGS = 6
+MAX_SOUND_ALIKES = 24
+MAX_OTHER_SPELLINGS = 16
+"""Counted apart, or common English words would push out "channa" when "chana" is typed."""
+MAX_REGROUPINGS = 3
 MAX_TYPED_WORDS = 16
 SPELLING_SECONDS = 1.0
 """Correcting spellings stops after this time; what was found by then is returned."""
@@ -37,6 +39,7 @@ UNFINISHED_WORD = 0.5
 MISSING_LETTER = 8.0  # no word starts with the single letter typed last
 SAME_SOUND = 2.0  # a typed word was read as a similar-sounding one
 OTHER_LETTERS = 4.0  # a typed word was changed by a letter, split or joined
+OTHER_START = 4.0  # added when the first letter changed: people rarely get that one wrong
 
 
 class IndexFormatError(Exception):
@@ -86,6 +89,7 @@ class SongIndex:
         if about.get("format") != str(FORMAT_VERSION):
             self._connection.close()
             raise IndexFormatError(f"{database.name} has another format; build it again")
+        self._spelled: dict[str, dict[str, float]] = {}  # for the words of one search
         self.source_date = date.fromisoformat(about["source_date"])
 
     def close(self) -> None:
@@ -100,6 +104,7 @@ class SongIndex:
         self._collect(_as_typed(wanted), 0.0, ranked)
         try:
             with self._time_limit(SPELLING_SECONDS):
+                self._spelled.clear()
                 self._collect(self._respelled(wanted), 0.0, ranked)
                 for regrouped in self._regrouped(wanted):
                     self._collect(self._respelled(regrouped), OTHER_LETTERS, ranked)
@@ -131,7 +136,12 @@ class SongIndex:
         ]
 
     def _spellings(self, word: str) -> dict[str, float]:
-        """The word itself and the likeliest other spellings, most popular first."""
+        """The word itself and the likeliest other spellings, with what each one costs."""
+        if (known := self._spelled.get(word)) is None:
+            known = self._spelled[word] = self._look_up_spellings(word)
+        return known
+
+    def _look_up_spellings(self, word: str) -> dict[str, float]:
         spellings = {word: 0.0}
         if word.isdigit():
             return spellings
@@ -142,16 +152,22 @@ class SongIndex:
             "WHERE key IN (SELECT value FROM json_each(?))",
             (json.dumps(keys),),
         )
-        options = []
+        alike: list[tuple[float, str, float]] = []
+        others: list[tuple[float, str, float]] = []
         for other, first_song in rows:
             if other == word:
                 continue
-            letters = min(distance(a, b) for a in sounds for b in sound_keys(other))
-            if letters <= 1:
-                cost = OTHER_LETTERS if letters else SAME_SOUND
-                options.append((cost + math.log2(first_song), other, cost))
-        for _, other, cost in sorted(options)[:MAX_SPELLINGS]:
-            spellings[other] = cost
+            letters, other_start = min(
+                (distance(a, b), a[:1] != b[:1]) for a in sounds for b in sound_keys(other)
+            )
+            popularity = math.log2(first_song)
+            if letters == 0:
+                alike.append((popularity, other, SAME_SOUND))
+            elif letters == 1:
+                cost = OTHER_LETTERS + (OTHER_START if other_start else 0.0)
+                others.append((popularity + cost, other, cost))
+        likeliest = sorted(alike)[:MAX_SOUND_ALIKES] + sorted(others)[:MAX_OTHER_SPELLINGS]
+        spellings |= {other: cost for _, other, cost in likeliest}
         return spellings
 
     def _regrouped(self, wanted: Sequence[str]) -> Iterator[list[str]]:

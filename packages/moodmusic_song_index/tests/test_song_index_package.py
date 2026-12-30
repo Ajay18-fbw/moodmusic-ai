@@ -141,6 +141,10 @@ def test_a_slow_spelling_search_still_returns_exact_matches(
     assert found(index, "tum hi ho arjit")[0] == "tum"  # the limit is lifted afterwards
 
 
+def test_a_changed_first_letter_costs_more(index: SongIndex) -> None:
+    assert index._spellings("yesterdau")["yesterday"] < index._spellings("besterday")["yesterday"]
+
+
 def test_limit_and_date(index: SongIndex) -> None:
     assert len(index.search("arijit singh", limit=2)) == 2
     assert index.source_date == date(2026, 12, 17)
