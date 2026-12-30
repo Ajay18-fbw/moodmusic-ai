@@ -9,8 +9,13 @@ from fastapi import APIRouter, Cookie, Depends, Request, Response, status
 from moodmusic_api.core.access import CurrentUser
 from moodmusic_api.core.config import Settings
 from moodmusic_api.core.errors import ForbiddenError
+from moodmusic_api.modules.identity.consents import ConsentPurpose, ConsentService
 from moodmusic_api.modules.identity.schemas import (
+    ConsentRequest,
+    ConsentResponse,
+    ConsentsResponse,
     LoginRequest,
+    OnboardingRequest,
     RegisterRequest,
     SessionResponse,
     UserResponse,
@@ -45,6 +50,11 @@ def get_identity(request: Request) -> IdentityService:
     return service
 
 
+def get_consents(request: Request) -> ConsentService:
+    service: ConsentService = request.app.state.consents
+    return service
+
+
 def require_same_origin(request: Request) -> None:
     """CSRF defence for the endpoints that act on the cookie alone (ADR-006)."""
     settings: Settings = request.app.state.settings
@@ -72,6 +82,7 @@ def describe_client(request: Request) -> Client:
 
 
 Service = Annotated[IdentityService, Depends(get_identity)]
+Consents = Annotated[ConsentService, Depends(get_consents)]
 CallerDevice = Annotated[Client, Depends(describe_client)]
 RefreshCookie = Annotated[str | None, Cookie(alias=REFRESH_COOKIE, include_in_schema=False)]
 
@@ -189,3 +200,24 @@ async def logout(
 @me_router.get("", summary="The signed-in user")
 async def me(user: CurrentUser, service: Service) -> UserResponse:
     return UserResponse.of(await service.profile(user.user_id))
+
+
+@me_router.get("/consents", summary="The user's privacy choices (off until turned on)")
+async def list_consents(user: CurrentUser, service: Consents) -> ConsentsResponse:
+    states = await service.current(user.user_id)
+    return ConsentsResponse(consents=[ConsentResponse.of(state) for state in states])
+
+
+@me_router.put("/consents/{purpose}", summary="Change one privacy choice", responses=LIMITED)
+async def choose_consent(
+    purpose: ConsentPurpose, body: ConsentRequest, user: CurrentUser, service: Consents
+) -> ConsentResponse:
+    return ConsentResponse.of(await service.choose(user.user_id, purpose, body.granted))
+
+
+@me_router.post("/onboarding", summary="Save the answers of the welcome screen", responses=LIMITED)
+async def finish_onboarding(
+    body: OnboardingRequest, user: CurrentUser, service: Consents
+) -> UserResponse:
+    choices = {ConsentPurpose(name): granted for name, granted in body.consents}
+    return UserResponse.of(await service.finish_onboarding(user.user_id, choices))

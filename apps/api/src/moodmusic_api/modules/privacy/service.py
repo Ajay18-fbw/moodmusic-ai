@@ -14,6 +14,7 @@ from moodmusic_api.core.db import transaction
 from moodmusic_api.core.logging import get_logger
 from moodmusic_api.core.ratelimit import Limit, RateLimiter
 from moodmusic_api.modules.feedback.service import OwnRating
+from moodmusic_api.modules.identity.consents import ConsentService
 from moodmusic_api.modules.identity.service import Client, IdentityService, SignedIn
 from moodmusic_api.modules.privacy import repository
 from moodmusic_api.modules.privacy.audit import AuditAction, AuditLog
@@ -35,6 +36,7 @@ class PrivacyService:
         *,
         engine: AsyncEngine,
         identity: IdentityService,
+        consents: ConsentService,
         ratings: Ratings,
         audit: AuditLog,
         pseudonyms: Pseudonyms,
@@ -42,6 +44,7 @@ class PrivacyService:
     ) -> None:
         self._engine = engine
         self._identity = identity
+        self._consents = consents
         self._ratings = ratings
         self._audit = audit
         self._pseudonyms = pseudonyms
@@ -51,6 +54,7 @@ class PrivacyService:
         """Every table that references a user must be part of this (a test checks it)."""
         profile, sign_ins = await self._identity.details(user_id)
         self._limiter.check(_EXPORT_PER_USER, str(user_id))
+        consents = await self._consents.history(user_id)
         ratings = await self._ratings.list_own(user_id)
         async with transaction(self._engine) as conn:
             await self._audit.record(conn, AuditAction.EXPORT_COMPLETED, user_id)
@@ -61,6 +65,7 @@ class PrivacyService:
                 "exported_at": datetime.now(UTC),
                 "profile": profile,
                 "sign_ins": sign_ins,
+                "consents": consents,
                 "song_mood_ratings": ratings,
                 "privacy_requests": requests,
                 "security_events": events,

@@ -469,6 +469,80 @@ def test_demo_ratings_are_not_presented_as_listeners(connect: Connect, database:
     assert browser.get(REPORT, headers=who).json()["listener_mood"]["rating_count"] == 0
 
 
+# ------------------------------------------------------------------ privacy choices
+ALL_OFF = {"mood_tracking": False, "wellbeing_insights": False, "product_analytics": False}
+
+
+def choose(browser: TestClient, who: dict[str, str], purpose: str, granted: bool) -> Any:
+    path = f"/api/v1/me/consents/{purpose}"
+    return browser.put(path, json={"granted": granted}, headers=who)
+
+
+def choices(browser: TestClient, who: dict[str, str]) -> dict[str, bool]:
+    answer = browser.get("/api/v1/me/consents", headers=who).json()
+    return {consent["purpose"]: consent["granted"] for consent in answer["consents"]}
+
+
+def finish_onboarding(browser: TestClient, who: dict[str, str], consents: Any) -> httpx.Response:
+    return browser.post("/api/v1/me/onboarding", json={"consents": consents}, headers=who)
+
+
+@pytest.mark.db
+def test_choices_are_off_until_turned_on_and_every_answer_is_kept(
+    connect: Connect, database: str
+) -> None:
+    browser, other = connect(), connect()
+    who = bearer(register(browser))
+    stranger = bearer(register(other, "other@example.com"))
+    first = browser.get("/api/v1/me/consents", headers=who).json()
+    assert [c["decided_at"] for c in first["consents"]] == [None] * 3
+    assert choices(browser, who) == ALL_OFF
+
+    assert choose(browser, who, "mood_tracking", True).json()["granted"] is True
+    choose(browser, who, "mood_tracking", True)  # the same answer again adds nothing
+    assert choices(browser, who) == ALL_OFF | {"mood_tracking": True}
+    assert choices(other, stranger) == ALL_OFF
+    choose(browser, who, "mood_tracking", False)
+    assert choices(browser, who) == ALL_OFF
+
+    ledger = execute(
+        database,
+        "SELECT purpose, granted, policy_version, source FROM identity.consents ORDER BY id",
+    )
+    row = ("mood_tracking", "privacy-2026-12", "settings")
+    assert [(p, v, s) for p, _, v, s in ledger] == [row] * 2
+    assert [granted for _, granted, _, _ in ledger] == [True, False]
+    audited = "SELECT count(*) FROM ops.audit_events WHERE action = 'consent_changed'"
+    assert execute(database, audited) == [(2,)]
+
+
+@pytest.mark.db
+def test_the_welcome_screen_records_each_no(connect: Connect, database: str) -> None:
+    browser = connect()
+    session = register(browser)
+    who = bearer(session)
+    assert session.json()["user"]["onboarding_completed"] is False
+    for incomplete in ({}, {"mood_tracking": True}, ALL_OFF | {"research": True}):
+        assert finish_onboarding(browser, who, incomplete).status_code == 422
+    answer = finish_onboarding(browser, who, ALL_OFF)
+    assert (answer.status_code, answer.json()["onboarding_completed"]) == (200, True)
+    ledger = execute(database, "SELECT purpose, granted, source FROM identity.consents")
+    assert sorted(ledger) == sorted((p, False, "onboarding") for p in ALL_OFF)
+    assert refresh(browser).json()["user"]["onboarding_completed"] is True
+
+
+@pytest.mark.db
+def test_choices_need_an_open_account_and_a_known_purpose(connect: Connect) -> None:
+    browser = connect()
+    who = bearer(register(browser))
+    assert choose(browser, who, "research", True).status_code == 422  # not asked yet
+    assert choose(connect(), {}, "mood_tracking", True).status_code == 401
+    delete_account(browser, who)
+    assert choose(browser, who, "mood_tracking", True).status_code == 401
+    assert finish_onboarding(browser, who, ALL_OFF).status_code == 401
+    assert browser.get("/api/v1/me/consents", headers=who).status_code == 401
+
+
 # ------------------------------------------------------------------ deletion and export
 CANCEL = "/api/v1/auth/deletion/cancel"
 
@@ -556,6 +630,7 @@ def test_purge_leaves_no_trace_of_the_user(connect: Connect, database: str) -> N
     session = register(browser)
     who, user_id = bearer(session), session.json()["user"]["id"]
     rate(browser, who, "calm")
+    choose(browser, who, "mood_tracking", True)
     kept = bearer(register(other, "other@example.com"))
     rate(other, kept, "sad")
     delete_account(browser, who)
@@ -605,6 +680,7 @@ def test_the_running_app_purges_by_itself(connect: Connect, database: str) -> No
 EXPORTED = {
     "identity.auth_sessions": "sign_ins",
     "activity.song_mood_ratings": "song_mood_ratings",
+    "identity.consents": "consents",
     "ops.data_requests": "privacy_requests",
 }
 
@@ -616,6 +692,8 @@ def test_export_contains_everything_of_this_user_only(connect: Connect, database
     delete_account(browser, bearer(login(browser)))
     who = bearer(cancel(browser))
     rate(browser, who, "calm")
+    choose(browser, who, "mood_tracking", True)
+    choose(browser, who, "mood_tracking", False)
     rate(other, bearer(register(other, "other@example.com")), "sad")
 
     response = browser.post("/api/v1/me/export", headers=who)
@@ -629,6 +707,7 @@ def test_export_contains_everything_of_this_user_only(connect: Connect, database
         "Sam",
     )
     assert "other@example.com" not in response.text
+    assert [c["granted"] for c in export["consents"]] == [True, False]
     [rating] = export["song_mood_ratings"]
     assert (rating["song_mbid"], rating["title"], rating["mood"]) == (SONG, "Song", "calm")
     assert [s["end_reason"] for s in export["sign_ins"]] == ["account_deletion"] * 2 + [None]

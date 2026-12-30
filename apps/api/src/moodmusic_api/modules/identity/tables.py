@@ -41,3 +41,28 @@ auth_sessions = sa.Table(
     sa.Column("revoke_reason", sa.Text()),
     schema="identity",
 )
+
+consents = sa.Table(
+    "consents",
+    metadata,
+    sa.Column("id", sa.BigInteger(), primary_key=True),
+    sa.Column("user_id", sa.Uuid()),
+    sa.Column("purpose", sa.Text()),
+    sa.Column("granted", sa.Boolean()),
+    sa.Column("policy_version", sa.Text()),
+    sa.Column("source", sa.Text()),
+    sa.Column("created_at", sa.DateTime(timezone=True)),
+    schema="identity",
+)
+
+# A view: the newest row of each purpose.
+current_consents = sa.Table(
+    "current_consents",
+    metadata,
+    sa.Column("user_id", sa.Uuid()),
+    sa.Column("purpose", sa.Text()),
+    sa.Column("granted", sa.Boolean()),
+    sa.Column("policy_version", sa.Text()),
+    sa.Column("created_at", sa.DateTime(timezone=True)),
+    schema="identity",
+)

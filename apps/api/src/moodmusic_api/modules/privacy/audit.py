@@ -29,6 +29,7 @@ class AuditAction(StrEnum):
     LOGIN_FAILED = "login_failed"
     LOGOUT = "logout"
     REFRESH_REUSE_DETECTED = "refresh_reuse_detected"
+    CONSENT_CHANGED = "consent_changed"
     EXPORT_COMPLETED = "export_completed"
     DELETION_REQUESTED = "deletion_requested"
     DELETION_CANCELLED = "deletion_cancelled"

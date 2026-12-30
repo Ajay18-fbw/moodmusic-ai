@@ -243,6 +243,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/consents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The user's privacy choices (off until turned on) */
+        get: operations["list_consents_api_v1_me_consents_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/consents/{purpose}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Change one privacy choice */
+        put: operations["choose_consent_api_v1_me_consents__purpose__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me/export": {
         parameters: {
             query?: never;
@@ -254,6 +288,23 @@ export interface paths {
         put?: never;
         /** Download everything stored about the signed-in user */
         post: operations["export_account_api_v1_me_export_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/onboarding": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Save the answers of the welcome screen */
+        post: operations["finish_onboarding_api_v1_me_onboarding_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -444,6 +495,11 @@ export interface components {
          */
         AccountExport: {
             /**
+             * Consents
+             * @description Every answer ever given, oldest first
+             */
+            consents: components["schemas"]["ExportedConsent"][];
+            /**
              * Exported At
              * Format: date-time
              */
@@ -517,6 +573,50 @@ export interface components {
             /** Text */
             text: string;
         };
+        /**
+         * ConsentChoices
+         * @description Every purpose must be answered. A no is recorded too.
+         */
+        ConsentChoices: {
+            /** Mood Tracking */
+            mood_tracking: boolean;
+            /** Product Analytics */
+            product_analytics: boolean;
+            /** Wellbeing Insights */
+            wellbeing_insights: boolean;
+        };
+        /**
+         * ConsentPurpose
+         * @description The purposes users are asked about today (SECURITY_AND_PRIVACY.md section 5.1).
+         * @enum {string}
+         */
+        ConsentPurpose: "mood_tracking" | "wellbeing_insights" | "product_analytics";
+        /** ConsentRequest */
+        ConsentRequest: {
+            /** Granted */
+            granted: boolean;
+        };
+        /** ConsentResponse */
+        ConsentResponse: {
+            /**
+             * Decided At
+             * @description Null if the user was never asked
+             */
+            decided_at: string | null;
+            /** Granted */
+            granted: boolean;
+            purpose: components["schemas"]["ConsentPurpose"];
+        };
+        /** ConsentsResponse */
+        ConsentsResponse: {
+            /** Consents */
+            consents: components["schemas"]["ConsentResponse"][];
+            /**
+             * Policy Version
+             * @default privacy-2026-12
+             */
+            policy_version: string;
+        };
         /** DeleteAccountRequest */
         DeleteAccountRequest: {
             /** Password */
@@ -536,6 +636,20 @@ export interface components {
              * @constant
              */
             status: "pending_deletion";
+        };
+        /** ExportedConsent */
+        ExportedConsent: {
+            /**
+             * Decided At
+             * Format: date-time
+             */
+            decided_at: string;
+            /** Granted */
+            granted: boolean;
+            /** Policy Version */
+            policy_version: string;
+            /** Purpose */
+            purpose: string;
         };
         /** ExportedPrivacyRequest */
         ExportedPrivacyRequest: {
@@ -771,6 +885,10 @@ export interface components {
             status: "known" | "not_enough_data";
             /** Value */
             value: number | null;
+        };
+        /** OnboardingRequest */
+        OnboardingRequest: {
+            consents: components["schemas"]["ConsentChoices"];
         };
         /** ReadinessResponse */
         ReadinessResponse: {
@@ -1700,6 +1818,82 @@ export interface operations {
             };
         };
     };
+    list_consents_api_v1_me_consents_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConsentsResponse"];
+                };
+            };
+            /** @description Not signed in (problem details) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    choose_consent_api_v1_me_consents__purpose__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                purpose: components["schemas"]["ConsentPurpose"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConsentRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConsentResponse"];
+                };
+            };
+            /** @description Not signed in (problem details) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Too many attempts (problem details, with `Retry-After`) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     export_account_api_v1_me_export_post: {
         parameters: {
             query?: never;
@@ -1724,6 +1918,53 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Too many attempts (problem details, with `Retry-After`) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    finish_onboarding_api_v1_me_onboarding_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OnboardingRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserResponse"];
+                };
+            };
+            /** @description Not signed in (problem details) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
             };
             /** @description Too many attempts (problem details, with `Retry-After`) */
             429: {

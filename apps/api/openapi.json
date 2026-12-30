@@ -5,6 +5,14 @@
         "additionalProperties": false,
         "description": "Everything MoodMusic stores about one user, except the password and session hashes.",
         "properties": {
+          "consents": {
+            "description": "Every answer ever given, oldest first",
+            "items": {
+              "$ref": "#/components/schemas/ExportedConsent"
+            },
+            "title": "Consents",
+            "type": "array"
+          },
           "exported_at": {
             "format": "date-time",
             "title": "Exported At",
@@ -52,6 +60,7 @@
           "exported_at",
           "profile",
           "sign_ins",
+          "consents",
           "song_mood_ratings",
           "privacy_requests",
           "security_events"
@@ -185,6 +194,107 @@
         "title": "Attribution",
         "type": "object"
       },
+      "ConsentChoices": {
+        "additionalProperties": false,
+        "description": "Every purpose must be answered. A no is recorded too.",
+        "properties": {
+          "mood_tracking": {
+            "title": "Mood Tracking",
+            "type": "boolean"
+          },
+          "product_analytics": {
+            "title": "Product Analytics",
+            "type": "boolean"
+          },
+          "wellbeing_insights": {
+            "title": "Wellbeing Insights",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "mood_tracking",
+          "wellbeing_insights",
+          "product_analytics"
+        ],
+        "title": "ConsentChoices",
+        "type": "object"
+      },
+      "ConsentPurpose": {
+        "description": "The purposes users are asked about today (SECURITY_AND_PRIVACY.md section 5.1).",
+        "enum": [
+          "mood_tracking",
+          "wellbeing_insights",
+          "product_analytics"
+        ],
+        "title": "ConsentPurpose",
+        "type": "string"
+      },
+      "ConsentRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "granted": {
+            "title": "Granted",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "granted"
+        ],
+        "title": "ConsentRequest",
+        "type": "object"
+      },
+      "ConsentResponse": {
+        "properties": {
+          "decided_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null if the user was never asked",
+            "title": "Decided At"
+          },
+          "granted": {
+            "title": "Granted",
+            "type": "boolean"
+          },
+          "purpose": {
+            "$ref": "#/components/schemas/ConsentPurpose"
+          }
+        },
+        "required": [
+          "purpose",
+          "granted",
+          "decided_at"
+        ],
+        "title": "ConsentResponse",
+        "type": "object"
+      },
+      "ConsentsResponse": {
+        "properties": {
+          "consents": {
+            "items": {
+              "$ref": "#/components/schemas/ConsentResponse"
+            },
+            "title": "Consents",
+            "type": "array"
+          },
+          "policy_version": {
+            "default": "privacy-2026-12",
+            "title": "Policy Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "consents"
+        ],
+        "title": "ConsentsResponse",
+        "type": "object"
+      },
       "DeleteAccountRequest": {
         "additionalProperties": false,
         "properties": {
@@ -220,6 +330,36 @@
           "grace_period_ends"
         ],
         "title": "DeletionResponse",
+        "type": "object"
+      },
+      "ExportedConsent": {
+        "additionalProperties": false,
+        "properties": {
+          "decided_at": {
+            "format": "date-time",
+            "title": "Decided At",
+            "type": "string"
+          },
+          "granted": {
+            "title": "Granted",
+            "type": "boolean"
+          },
+          "policy_version": {
+            "title": "Policy Version",
+            "type": "string"
+          },
+          "purpose": {
+            "title": "Purpose",
+            "type": "string"
+          }
+        },
+        "required": [
+          "purpose",
+          "granted",
+          "policy_version",
+          "decided_at"
+        ],
+        "title": "ExportedConsent",
         "type": "object"
       },
       "ExportedPrivacyRequest": {
@@ -788,6 +928,19 @@
           "source"
         ],
         "title": "NumberFact",
+        "type": "object"
+      },
+      "OnboardingRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "consents": {
+            "$ref": "#/components/schemas/ConsentChoices"
+          }
+        },
+        "required": [
+          "consents"
+        ],
+        "title": "OnboardingRequest",
         "type": "object"
       },
       "ReadinessResponse": {
@@ -2355,6 +2508,97 @@
         ]
       }
     },
+    "/api/v1/me/consents": {
+      "get": {
+        "operationId": "list_consents_api_v1_me_consents_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsentsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Not signed in (problem details)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "The user's privacy choices (off until turned on)",
+        "tags": [
+          "me"
+        ]
+      }
+    },
+    "/api/v1/me/consents/{purpose}": {
+      "put": {
+        "operationId": "choose_consent_api_v1_me_consents__purpose__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "purpose",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ConsentPurpose"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConsentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsentResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Not signed in (problem details)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "description": "Too many attempts (problem details, with `Retry-After`)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Change one privacy choice",
+        "tags": [
+          "me"
+        ]
+      }
+    },
     "/api/v1/me/export": {
       "post": {
         "operationId": "export_account_api_v1_me_export_post",
@@ -2384,6 +2628,58 @@
         "summary": "Download everything stored about the signed-in user",
         "tags": [
           "privacy"
+        ]
+      }
+    },
+    "/api/v1/me/onboarding": {
+      "post": {
+        "operationId": "finish_onboarding_api_v1_me_onboarding_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OnboardingRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Not signed in (problem details)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "description": "Too many attempts (problem details, with `Retry-After`)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Save the answers of the welcome screen",
+        "tags": [
+          "me"
         ]
       }
     },

@@ -7,6 +7,8 @@ import { useSyncExternalStore } from "react";
 import {
   apiDelete,
   ApiError,
+  apiPost,
+  type ConsentChoices,
   type DeletionResponse,
   jsonBody,
   readJson,
@@ -105,6 +107,12 @@ export async function signIn(email: string, password: string): Promise<void> {
 export async function keepAccount(email: string, password: string): Promise<void> {
   const response = await sendRequest("/auth/deletion/cancel", { method: "POST", ...jsonBody({ email, password }) });
   signedIn(await readJson<SessionResponse>(response));
+}
+
+/** Saves the privacy choices of the welcome screen, which is then not shown again. */
+export async function finishWelcome(consents: ConsentChoices): Promise<void> {
+  const user = await apiPost<UserResponse>("/me/onboarding", { consents });
+  if (session.user?.id === user.id) setSession({ status: "signed-in", user }, accessToken);
 }
 
 /** Ends every session of the user. Returns until when the deletion can be cancelled. */

@@ -1,10 +1,10 @@
 import { useMutation } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
-import { Link, Navigate, useLocation } from "react-router";
+import { Link, useLocation } from "react-router";
 
 import { useDocumentTitle } from "../songs/useDocumentTitle";
+import { AfterSignIn } from "./AfterSignIn";
 import { fieldErrors, FormError, formMessage, PasswordField, SubmitButton, TextField } from "./FormParts";
-import { useReturnTo } from "./returnTo";
 import { register, useSession } from "./session";
 
 const MIN_PASSWORD_LENGTH = 12; // API_SPECIFICATION.md section 2.2
@@ -13,7 +13,6 @@ export function SignUpPage() {
   useDocumentTitle("Create an account");
   const session = useSession();
   const { state: linkState } = useLocation();
-  const returnTo = useReturnTo();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [displayName, setDisplayName] = useState("");
@@ -29,7 +28,7 @@ export function SignUpPage() {
   });
   const errors = fieldErrors(attempt.error);
 
-  if (session.status === "signed-in") return <Navigate to={returnTo} state={returnTo.state} replace />;
+  if (session.status === "signed-in") return <AfterSignIn user={session.user} />;
 
   function submit(event: FormEvent) {
     event.preventDefault();

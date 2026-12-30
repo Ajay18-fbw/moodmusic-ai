@@ -23,6 +23,7 @@ from moodmusic_api.modules.catalog.queries import CatalogQueries
 from moodmusic_api.modules.catalog.router import router as catalog_router
 from moodmusic_api.modules.feedback.router import router as feedback_router
 from moodmusic_api.modules.feedback.service import SongMoodService
+from moodmusic_api.modules.identity.consents import ConsentService
 from moodmusic_api.modules.identity.passwords import Passwords
 from moodmusic_api.modules.identity.router import auth_router, me_router
 from moodmusic_api.modules.identity.service import IdentityService
@@ -95,9 +96,11 @@ def create_app(
             limiter=limiter,
             backoff=FailureBackoff(),
         )
+        app.state.consents = ConsentService(engine=app.state.engine, audit=audit, limiter=limiter)
         app.state.privacy = PrivacyService(
             engine=app.state.engine,
             identity=app.state.identity,
+            consents=app.state.consents,
             ratings=app.state.song_moods,
             audit=audit,
             pseudonyms=pseudonyms,

@@ -11,7 +11,8 @@ import sqlalchemy as sa
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncConnection
 
-from moodmusic_api.modules.identity.tables import auth_sessions, users
+from moodmusic_api.modules.identity.tables import auth_sessions, consents, users
+from moodmusic_api.modules.identity.tables import current_consents as current_consents_view
 
 SESSION_ROWS_KEPT_FOR = timedelta(days=30)
 
@@ -63,6 +64,14 @@ class RefreshSession:
     expires_at: datetime
     rotated_at: datetime | None
     revoked_at: datetime | None
+
+
+@dataclass(frozen=True, slots=True)
+class ConsentRecord:
+    purpose: str
+    granted: bool
+    policy_version: str
+    decided_at: datetime
 
 
 async def add_user(conn: AsyncConnection, values: dict[str, Any]) -> User | None:
@@ -156,6 +165,33 @@ async def list_sign_ins(conn: AsyncConnection, user_id: UUID) -> list[SignInReco
     return [SignInRecord(**row._mapping) for row in rows]
 
 
+async def complete_onboarding(conn: AsyncConnection, user_id: UUID) -> None:
+    """Keeps the first date."""
+    done_at = sa.func.coalesce(users.c.onboarding_completed_at, sa.func.now())
+    await conn.execute(
+        sa.update(users).where(users.c.id == user_id).values(onboarding_completed_at=done_at)
+    )
+
+
+async def add_consent(conn: AsyncConnection, values: dict[str, Any]) -> None:
+    await conn.execute(sa.insert(consents).values(values))
+
+
+async def current_consents(conn: AsyncConnection, user_id: UUID) -> dict[str, ConsentRecord]:
+    """The latest answer for each purpose the user was asked about."""
+    rows = await conn.execute(
+        sa.select(current_consents_view).where(current_consents_view.c.user_id == user_id)
+    )
+    return {row.purpose: _to_consent(row) for row in rows}
+
+
+async def list_consents(conn: AsyncConnection, user_id: UUID) -> list[ConsentRecord]:
+    rows = await conn.execute(
+        sa.select(consents).where(consents.c.user_id == user_id).order_by(consents.c.id)
+    )
+    return [_to_consent(row) for row in rows]
+
+
 async def add_session(conn: AsyncConnection, values: dict[str, Any]) -> None:
     await conn.execute(sa.insert(auth_sessions).values(values))
 
@@ -209,6 +245,15 @@ async def delete_old_sessions(conn: AsyncConnection, user_id: UUID) -> None:
         sa.delete(auth_sessions).where(
             c.user_id == user_id, sa.or_(c.expires_at < limit, c.revoked_at < limit)
         )
+    )
+
+
+def _to_consent(row: sa.Row[Any]) -> ConsentRecord:
+    return ConsentRecord(
+        purpose=row.purpose,
+        granted=row.granted,
+        policy_version=row.policy_version,
+        decided_at=row.created_at,
     )
 
 
