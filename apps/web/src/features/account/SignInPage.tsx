@@ -1,19 +1,18 @@
 import { useMutation } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
-import { Link, Navigate, useLocation } from "react-router";
+import { Link, useLocation } from "react-router";
 
 import { ApiError } from "../../api/client";
 import { formatDate } from "../songs/format";
 import { useDocumentTitle } from "../songs/useDocumentTitle";
+import { AfterSignIn } from "./AfterSignIn";
 import { fieldErrors, FormError, formMessage, PasswordField, SubmitButton, TextField } from "./FormParts";
-import { useReturnTo } from "./returnTo";
 import { keepAccount, signIn, useSession } from "./session";
 
 export function SignInPage() {
   useDocumentTitle("Sign in");
   const session = useSession();
   const { state: linkState } = useLocation();
-  const returnTo = useReturnTo();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const attempt = useMutation({ mutationFn: () => signIn(email.trim(), password) });
@@ -22,7 +21,7 @@ export function SignInPage() {
   const errors = fieldErrors(error);
   const deletionDate = keeping.isError ? null : pendingDeletionDate(attempt.error);
 
-  if (session.status === "signed-in") return <Navigate to={returnTo} state={returnTo.state} replace />;
+  if (session.status === "signed-in") return <AfterSignIn user={session.user} />;
 
   function submit(event: FormEvent) {
     event.preventDefault();

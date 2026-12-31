@@ -2,7 +2,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { apiGet, type SongMood, type SongReportResponse } from "../../api/client";
+import { apiGet, type ConsentChoices, type SongMood, type SongReportResponse } from "../../api/client";
 import { App } from "../../app/App";
 import { expectNoAxeViolations } from "../../test/axe";
 import { restoreSession, signOut } from "./session";
@@ -13,7 +13,7 @@ const USER = {
   email: "sam@example.com",
   display_name: "Sam",
   timezone: "UTC",
-  onboarding_completed: false,
+  onboarding_completed: true,
 };
 const source = {
   name: "musicbrainz" as const,
@@ -29,6 +29,8 @@ const CLOSED_UNTIL = "2027-01-03T12:00:00Z";
 class FakeApi {
   hasCookie = false;
   isClosed = false;
+  isNew = false;
+  consents = { mood_tracking: false, wellbeing_insights: false, product_analytics: false };
   token = 0;
   yours: SongMood | null = null;
   others = { happy: 0, sad: 1, calm: 3, energetic: 0 };
@@ -56,7 +58,8 @@ class FakeApi {
       }
       this.hasCookie = true;
       this.token += 1;
-      return json({ user: USER, access_token: `token-${this.token}`, token_type: "Bearer", expires_in: 900 });
+      if (path === "/auth/register") this.isNew = true;
+      return json({ user: { ...USER, onboarding_completed: !this.isNew }, access_token: `token-${this.token}`, token_type: "Bearer", expires_in: 900 });
     }
     if (path === "/auth/logout") {
       this.hasCookie = false;
@@ -73,6 +76,21 @@ class FakeApi {
       this.hasCookie = false;
       this.isClosed = true;
       return json({ status: "pending_deletion", grace_period_ends: CLOSED_UNTIL }, 202);
+    }
+    if (call === "POST /me/onboarding") {
+      this.isNew = false;
+      this.consents = (JSON.parse(init.body as string) as { consents: ConsentChoices }).consents;
+      return json(USER);
+    }
+    if (path.startsWith("/me/consents")) {
+      const purpose = path.split("/")[3] as keyof ConsentChoices | undefined;
+      const answer = (name: string, granted: boolean) => ({ purpose: name, granted, decided_at: null });
+      if (!purpose) {
+        const consents = Object.entries(this.consents).map(([name, granted]) => answer(name, granted));
+        return json({ policy_version: "privacy-2026-12", consents });
+      }
+      this.consents[purpose] = (JSON.parse(init.body as string) as { granted: boolean }).granted;
+      return json(answer(purpose, this.consents[purpose]));
     }
     if (call === "POST /me/export") return json({ schema_version: 1, exported_at: "2026-12-27T10:00:00Z" });
     if (path.endsWith("/report")) return json(this.report(isSignedIn));
@@ -158,7 +176,17 @@ describe("rating a song", () => {
     await user.click(screen.getByLabelText("I am 18 or older"));
     await user.click(screen.getByRole("button", { name: "Create account" }));
 
+    expect(await screen.findByRole("heading", { name: "Welcome, Sam" })).toBeInTheDocument();
+    const switches = screen.getAllByRole("switch");
+    expect(switches).toHaveLength(3);
+    for (const choice of switches) expect(choice).not.toBeChecked();
+    await expectNoAxeViolations(container);
+    await user.click(screen.getByRole("button", { name: "Save and continue" }));
+
     const calm = await screen.findByRole("button", { name: "Calm" });
+    expect(api.bodies[1]).toEqual({
+      consents: { mood_tracking: false, wellbeing_insights: false, product_analytics: false },
+    });
     expect(api.bodies[0]).toMatchObject({ email: "sam@example.com", display_name: null, age_confirmed: true });
     await user.click(calm);
     expect(await screen.findByText("Source: 5 ratings by MoodMusic listeners.")).toBeInTheDocument();
@@ -229,6 +257,46 @@ describe("session", () => {
     await user.click(screen.getByRole("button", { name: "Sign out" }));
     expect(await screen.findByText("You are not signed in.")).toBeInTheDocument();
     await expectNoAxeViolations(container);
+  });
+});
+
+describe("privacy choices", () => {
+  it("keeps the choices on the welcome screen when saving fails", async () => {
+    const user = userEvent.setup();
+    api.hasCookie = true;
+    api.isNew = true;
+    await restoreSession();
+    openApp("/welcome");
+    await user.click(screen.getByRole("switch", { name: "Save my mood check-ins" }));
+    api.fail["POST /me/onboarding"] = problem(503, { detail: "Try later." });
+    await user.click(screen.getByRole("button", { name: "Save and continue" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Try later.");
+    expect(screen.getByRole("switch", { name: "Save my mood check-ins" })).toBeChecked();
+    await user.click(screen.getByRole("button", { name: "Save and continue" }));
+    await waitFor(() => expect(window.location.pathname).toBe("/"));
+    expect(api.consents).toEqual({ mood_tracking: true, wellbeing_insights: false, product_analytics: false });
+  });
+
+  it("asks a visitor to sign in first", async () => {
+    openApp("/welcome");
+    expect(await screen.findByRole("heading", { name: "Sign in" })).toBeInTheDocument();
+  });
+
+  it("can be changed in Settings, and shows when that failed", async () => {
+    const user = userEvent.setup();
+    api.hasCookie = true;
+    await restoreSession();
+    openApp("/settings");
+    const analytics = await screen.findByRole("switch", { name: "Help improve MoodMusic" });
+    api.fail["PUT /me/consents/product_analytics"] = problem(503);
+    await user.click(analytics);
+    expect(await screen.findByText("This change was not saved. Try again.")).toBeInTheDocument();
+    expect(analytics).not.toBeChecked();
+    await user.click(analytics);
+    await waitFor(() => expect(api.consents.product_analytics).toBe(true));
+    await waitFor(() => expect(analytics).toHaveAttribute("aria-disabled", "false"));
+    expect(analytics).toBeChecked();
+    expect(screen.queryByText("This change was not saved. Try again.")).not.toBeInTheDocument();
   });
 });
 

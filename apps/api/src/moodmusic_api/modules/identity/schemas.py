@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import datetime
 from functools import lru_cache
 from typing import Annotated, Literal
 from uuid import UUID
@@ -8,6 +9,7 @@ from zoneinfo import available_timezones
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, StringConstraints, field_validator
 
 from moodmusic_api.core.access_tokens import ACCESS_TOKEN_LIFETIME
+from moodmusic_api.modules.identity.consents import POLICY_VERSION, ConsentPurpose, ConsentState
 from moodmusic_api.modules.identity.passwords import MAX_LENGTH, MIN_LENGTH
 from moodmusic_api.modules.identity.repository import User
 from moodmusic_api.modules.identity.service import SignedIn
@@ -83,3 +85,40 @@ class SessionResponse(BaseModel):
             access_token=signed_in.access_token,
             expires_in=int(ACCESS_TOKEN_LIFETIME.total_seconds()),
         )
+
+
+class ConsentRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    granted: bool
+
+
+class ConsentResponse(BaseModel):
+    purpose: ConsentPurpose
+    granted: bool
+    decided_at: Annotated[datetime | None, Field(description="Null if the user was never asked")]
+
+    @classmethod
+    def of(cls, state: ConsentState) -> ConsentResponse:
+        return cls(purpose=state.purpose, granted=state.granted, decided_at=state.decided_at)
+
+
+class ConsentsResponse(BaseModel):
+    policy_version: str = POLICY_VERSION
+    consents: list[ConsentResponse]
+
+
+class ConsentChoices(BaseModel):
+    """Every purpose must be answered. A no is recorded too."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    mood_tracking: bool
+    wellbeing_insights: bool
+    product_analytics: bool
+
+
+class OnboardingRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    consents: ConsentChoices

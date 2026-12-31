@@ -137,12 +137,12 @@ CREATE TABLE identity.consents (
   source          text NOT NULL CHECK (source IN ('onboarding','settings','api','system')),
   created_at      timestamptz NOT NULL DEFAULT now()
 );
-CREATE INDEX consents_current_idx ON identity.consents (user_id, purpose, created_at DESC);
+CREATE INDEX consents_current_idx ON identity.consents (user_id, purpose, id DESC);
 
 CREATE VIEW identity.current_consents AS
 SELECT DISTINCT ON (user_id, purpose) user_id, purpose, granted, policy_version, created_at
 FROM identity.consents
-ORDER BY user_id, purpose, created_at DESC;
+ORDER BY user_id, purpose, id DESC;  -- created_at is the start of the transaction, not the order
 ```
 
 ---

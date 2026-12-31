@@ -49,6 +49,13 @@ class ExportedSignIn(_Exported):
     end_reason: str | None
 
 
+class ExportedConsent(_Exported):
+    purpose: str
+    granted: bool
+    policy_version: str
+    decided_at: datetime
+
+
 class ExportedSongMoodRating(_Exported):
     song_mbid: Annotated[UUID, Field(description="MusicBrainz recording ID")]
     title: str
@@ -78,6 +85,9 @@ class AccountExport(_Exported):
     exported_at: datetime
     profile: ExportedProfile
     sign_ins: list[ExportedSignIn]
+    consents: Annotated[
+        list[ExportedConsent], Field(description="Every answer ever given, oldest first")
+    ]
     song_mood_ratings: list[ExportedSongMoodRating]
     privacy_requests: list[ExportedPrivacyRequest]
     security_events: list[ExportedSecurityEvent]

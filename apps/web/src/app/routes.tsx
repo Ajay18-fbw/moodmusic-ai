@@ -2,6 +2,7 @@ import { type RouteObject, useRoutes } from "react-router";
 
 import { SignInPage } from "../features/account/SignInPage";
 import { SignUpPage } from "../features/account/SignUpPage";
+import { WelcomePage } from "../features/account/WelcomePage";
 import { AlbumPage } from "../features/music/AlbumPage";
 import { ArtistPage } from "../features/music/ArtistPage";
 import { MusicPage } from "../features/music/MusicPage";
@@ -33,6 +34,7 @@ export const routes: RouteObject[] = [
       ...planned.map((path) => ({ path: path.slice(1), element: <PlannedPage path={path} /> })),
       { path: "sign-in", element: <SignInPage /> },
       { path: "sign-up", element: <SignUpPage /> },
+      { path: "welcome", element: <WelcomePage /> },
       { path: "settings", element: <SettingsPage /> },
       { path: "*", element: <NotFoundPage /> },
     ],

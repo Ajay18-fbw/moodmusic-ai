@@ -4,6 +4,7 @@ import { type FormEvent, useState } from "react";
 import { type AccountExport, apiPost } from "../../api/client";
 import { formatDate } from "../songs/format";
 import { fieldErrors, FormError, formMessage, PasswordField } from "./FormParts";
+import { PrivacyChoices } from "./PrivacyChoices";
 import { deleteAccount, useSession } from "./session";
 
 const QUIET_BUTTON =
@@ -25,6 +26,7 @@ export function PrivacySection() {
       </h2>
       {session.status === "signed-in" ? (
         <>
+          <PrivacyChoices />
           <DownloadData />
           <DeleteAccount onDeleted={setDeletedAfter} />
         </>
@@ -52,7 +54,7 @@ function DownloadData() {
     <div className="flex flex-col items-start gap-3">
       <h3 className="font-medium">Download my data</h3>
       <p className="max-w-prose text-fg-muted">
-        One file (JSON) with your profile, your song ratings, your sign-ins and your account&apos;s security events.
+        One file (JSON) with your profile, your privacy choices, your song ratings, your sign-ins and your account&apos;s security events.
       </p>
       <button
         type="button"

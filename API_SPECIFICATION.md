@@ -141,8 +141,9 @@ Internal exception text, stack traces and SQL are **never** included in response
 | GET / PUT | `/me/preferences` | U | MVP | Discovery level, default goal, explicit filter, favourite and blocked genres |
 | GET | `/me/consents` | U | MVP | Current state of every consent purpose + policy version |
 | PUT | `/me/consents/{purpose}` | U | MVP | Grant or withdraw (`{"granted": bool}`) |
+| POST | `/me/onboarding` | U | MVP | Save the privacy choices of the welcome screen; marks onboarding complete |
 | GET | `/onboarding/taste-grid` | U | MVP | ~24 playable tracks sampled across the Mood Field and genres |
-| POST | `/me/onboarding/taste` | U | MVP | Submit genres + liked track IDs; marks onboarding complete |
+| POST | `/me/onboarding/taste` | U | MVP | Submit genres + liked track IDs (needs mood data on tracks, so it comes later) |
 | POST | `/me/export` | U | MVP | Everything stored about the user, as a JSON file |
 | GET | `/schemas/export-v1.json` | P | MVP | JSON Schema of that file |
 | DELETE | `/me/wellbeing` | U | MVP | Delete all check-ins and daily logs (hard delete) |
@@ -490,14 +491,18 @@ With too little data: `"trends_available": false`, and a card with `"code": "nee
 ### 5.10 Consents
 
 ```json
-// PUT /api/v1/me/consents/mood_tracking
-{ "granted": false }
-// 200
-{ "purpose": "mood_tracking", "granted": false, "policy_version": "privacy-2026-12",
-  "effects": { "collection_stopped": true,
-               "scheduled_deletion": { "request_id": "0193…", "scheduled_for": "2027-01-19T00:00:00Z",
-                                       "cancel_by": "re-grant consent before this date" } } }
+// GET /api/v1/me/consents
+{ "policy_version": "privacy-2026-12",
+  "consents": [{ "purpose": "mood_tracking", "granted": false, "decided_at": null }, …] }
+// PUT /api/v1/me/consents/mood_tracking   body: { "granted": true }   → 200
+{ "purpose": "mood_tracking", "granted": true, "decided_at": "2026-12-30T08:00:00Z" }
+// POST /api/v1/me/onboarding   → 200, the user with "onboarding_completed": true
+{ "consents": { "mood_tracking": false, "wellbeing_insights": false, "product_analytics": false } }
 ```
+
+- `decided_at: null` means that the user was never asked, which counts as no.
+- The welcome screen must send all three answers, so that each no is recorded. V2 and research purposes are refused with 422 until users are asked about them.
+- **With check-ins (M4):** withdrawing `mood_tracking` also answers with `effects`: `collection_stopped`, and the `scheduled_deletion` of stored check-ins with its date.
 
 ### 5.11 Export and deletion
 
@@ -505,6 +510,7 @@ With too little data: `"trends_available": false`, and a card with `"code": "nee
 // POST /api/v1/me/export         → 200, Content-Disposition: attachment
 { "schema_version": 1, "exported_at": "2026-12-27T18:30:00Z",
   "profile": { "id": "0193f1d2-…", "email": "sam@example.com", "display_name": "Sam", … },
+  "consents": [{ "purpose": "mood_tracking", "granted": false, "policy_version": "…", "decided_at": "…" }],
   "sign_ins": [{ "device": "Firefox on Windows", "signed_in_at": "…", "last_renewed_at": "…",
                  "expires_at": "…", "ended_at": null, "end_reason": null }],
   "song_mood_ratings": [{ "song_mbid": "…", "title": "…", "artist": "…", "mood": "calm",
@@ -607,7 +613,7 @@ At most 5 videos, all open to embedding. A matching title and length come first,
 
 ## 6. Rate limits
 
-These are in-process for the MVP's single instance and become Redis-backed when scaled. A 429 carries `Retry-After`; `RateLimit-*` headers (IETF draft) are not sent yet. **Built so far:** login, register, refresh, song mood ratings, export and the password check of `DELETE /me`. Behind a reverse proxy, run uvicorn with `--proxy-headers` and `--forwarded-allow-ips`, or all users share one IP.
+These are in-process for the MVP's single instance and become Redis-backed when scaled. A 429 carries `Retry-After`; `RateLimit-*` headers (IETF draft) are not sent yet. **Built so far:** login, register, refresh, song mood ratings, export, consent changes and the password check of `DELETE /me`. Behind a reverse proxy, run uvicorn with `--proxy-headers` and `--forwarded-allow-ips`, or all users share one IP.
 
 | Scope | Limit |
 |---|---|
@@ -619,6 +625,7 @@ These are in-process for the MVP's single instance and become Redis-backed when 
 | `GET /search` | 60/min per user |
 | `POST /feedback`, song mood ratings, `POST /plays`, `PATCH /plays/*` | 240/min per user |
 | `POST /me/export` | 3/day per user |
+| `PUT /me/consents/*`, `POST /me/onboarding` | 30/min per user |
 | `DELETE /me` | 5/min per user, and the growing waits of login |
 | Companion messages (V2) | Configurable daily cap per user (default 50) + token budget |
 | Default (others) | 300/min per user |
