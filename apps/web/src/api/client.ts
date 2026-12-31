@@ -37,6 +37,14 @@ export type Track = components["schemas"]["Track"];
 export type TrackPage = components["schemas"]["TrackPage"];
 export type Artist = components["schemas"]["Artist"];
 export type Album = components["schemas"]["Album"];
+export type Marks = components["schemas"]["Marks"];
+export type TrackRating = components["schemas"]["TrackRating"];
+export type Playlist = components["schemas"]["Playlist"];
+export type PlaylistChange = components["schemas"]["PlaylistChange"];
+export type PlaylistList = components["schemas"]["PlaylistList"];
+export type PlaylistSummary = components["schemas"]["PlaylistSummary"];
+export type NewPlaylist = components["schemas"]["NewPlaylist"];
+export type AddedTracks = components["schemas"]["AddedTracks"];
 export type LabelList = components["schemas"]["LabelList"];
 export type Attribution = components["schemas"]["Attribution"];
 export type Playback = components["schemas"]["StreamPlayback"] | components["schemas"]["UnavailablePlayback"];
@@ -163,7 +171,7 @@ export async function apiDelete<T>(path: string, body?: unknown): Promise<T> {
 
 /** For requests that are answered without content. */
 export async function apiSend(
-  method: "PATCH" | "DELETE",
+  method: "PUT" | "PATCH" | "DELETE",
   path: string,
   body?: unknown,
   init: RequestInit = {},

@@ -6,13 +6,14 @@ export const QUIET_BUTTON =
 
 interface ConfirmDeleteProps {
   label: string;
+  confirm?: string;
   warning: string;
   failure: string;
   deletion: UseMutationResult<unknown, Error, void>;
 }
 
 /** Deletes everything of one kind, after a second question. */
-export function ConfirmDelete({ label, warning, failure, deletion }: ConfirmDeleteProps) {
+export function ConfirmDelete({ label, confirm = "Delete everything", warning, failure, deletion }: ConfirmDeleteProps) {
   const [isAsking, setIsAsking] = useState(false);
   if (!isAsking) {
     return (
@@ -31,7 +32,7 @@ export function ConfirmDelete({ label, warning, failure, deletion }: ConfirmDele
           disabled={deletion.isPending}
           className="min-h-11 rounded-xl border border-ember px-4 font-medium text-ember transition-colors hover:bg-raised disabled:opacity-60"
         >
-          Delete everything
+          {confirm}
         </button>
         <button type="button" onClick={() => setIsAsking(false)} className={QUIET_BUTTON}>
           Keep it

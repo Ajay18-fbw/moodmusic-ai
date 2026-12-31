@@ -7,6 +7,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field
 
 from moodmusic_api.modules.feedback.service import SongMood
+from moodmusic_api.modules.feedback.tracks import FeedbackType, TrackRating
 from moodmusic_api.modules.identity.passwords import MAX_LENGTH
 from moodmusic_api.modules.mood.schemas import Checkin
 
@@ -76,6 +77,28 @@ class ExportedPlay(_Exported):
     end_reason: str | None
 
 
+class ExportedTrack(_Exported):
+    title: Annotated[str | None, Field(description="Null if the track has left the catalogue")]
+    artist: str | None
+    at: Annotated[datetime, Field(description="When it was saved, added, rated or changed")]
+
+
+class ExportedTrackRating(ExportedTrack):
+    rating: TrackRating
+
+
+class ExportedTrackFeedback(ExportedTrack):
+    type: FeedbackType
+
+
+class ExportedPlaylist(_Exported):
+    name: str
+    description: str | None
+    created_at: datetime
+    updated_at: datetime
+    tracks: list[ExportedTrack]
+
+
 class ExportedPrivacyRequest(_Exported):
     type: str
     status: str
@@ -101,6 +124,12 @@ class AccountExport(_Exported):
     ]
     song_mood_ratings: list[ExportedSongMoodRating]
     plays: list[ExportedPlay]
+    track_ratings: list[ExportedTrackRating]
+    track_feedback: Annotated[
+        list[ExportedTrackFeedback], Field(description="Every like and save, also those taken back")
+    ]
+    saved_tracks: list[ExportedTrack]
+    playlists: list[ExportedPlaylist]
     mood_checkins: Annotated[list[Checkin], Field(description="With readable notes")]
     privacy_requests: list[ExportedPrivacyRequest]
     security_events: list[ExportedSecurityEvent]

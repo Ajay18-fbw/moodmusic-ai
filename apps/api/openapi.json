@@ -26,6 +26,13 @@
             "title": "Mood Checkins",
             "type": "array"
           },
+          "playlists": {
+            "items": {
+              "$ref": "#/components/schemas/ExportedPlaylist"
+            },
+            "title": "Playlists",
+            "type": "array"
+          },
           "plays": {
             "items": {
               "$ref": "#/components/schemas/ExportedPlay"
@@ -42,6 +49,13 @@
           },
           "profile": {
             "$ref": "#/components/schemas/ExportedProfile"
+          },
+          "saved_tracks": {
+            "items": {
+              "$ref": "#/components/schemas/ExportedTrack"
+            },
+            "title": "Saved Tracks",
+            "type": "array"
           },
           "schema_version": {
             "const": 1,
@@ -69,6 +83,21 @@
             },
             "title": "Song Mood Ratings",
             "type": "array"
+          },
+          "track_feedback": {
+            "description": "Every like and save, also those taken back",
+            "items": {
+              "$ref": "#/components/schemas/ExportedTrackFeedback"
+            },
+            "title": "Track Feedback",
+            "type": "array"
+          },
+          "track_ratings": {
+            "items": {
+              "$ref": "#/components/schemas/ExportedTrackRating"
+            },
+            "title": "Track Ratings",
+            "type": "array"
           }
         },
         "required": [
@@ -78,6 +107,10 @@
           "consents",
           "song_mood_ratings",
           "plays",
+          "track_ratings",
+          "track_feedback",
+          "saved_tracks",
+          "playlists",
           "mood_checkins",
           "privacy_requests",
           "security_events"
@@ -97,6 +130,40 @@
         ],
         "title": "Activity",
         "type": "string"
+      },
+      "AddTracks": {
+        "additionalProperties": false,
+        "properties": {
+          "track_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Track Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "track_ids"
+        ],
+        "title": "AddTracks",
+        "type": "object"
+      },
+      "AddedTracks": {
+        "properties": {
+          "added": {
+            "description": "Tracks that were in the playlist already do not count",
+            "title": "Added",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "added"
+        ],
+        "title": "AddedTracks",
+        "type": "object"
       },
       "Album": {
         "properties": {
@@ -899,6 +966,52 @@
         "title": "ExportedPlay",
         "type": "object"
       },
+      "ExportedPlaylist": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "tracks": {
+            "items": {
+              "$ref": "#/components/schemas/ExportedTrack"
+            },
+            "title": "Tracks",
+            "type": "array"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "description",
+          "created_at",
+          "updated_at",
+          "tracks"
+        ],
+        "title": "ExportedPlaylist",
+        "type": "object"
+      },
       "ExportedPrivacyRequest": {
         "additionalProperties": false,
         "properties": {
@@ -1151,6 +1264,137 @@
         "title": "ExportedSongMoodRating",
         "type": "object"
       },
+      "ExportedTrack": {
+        "additionalProperties": false,
+        "properties": {
+          "artist": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Artist"
+          },
+          "at": {
+            "description": "When it was saved, added, rated or changed",
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null if the track has left the catalogue",
+            "title": "Title"
+          }
+        },
+        "required": [
+          "title",
+          "artist",
+          "at"
+        ],
+        "title": "ExportedTrack",
+        "type": "object"
+      },
+      "ExportedTrackFeedback": {
+        "additionalProperties": false,
+        "properties": {
+          "artist": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Artist"
+          },
+          "at": {
+            "description": "When it was saved, added, rated or changed",
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null if the track has left the catalogue",
+            "title": "Title"
+          },
+          "type": {
+            "$ref": "#/components/schemas/FeedbackType"
+          }
+        },
+        "required": [
+          "title",
+          "artist",
+          "at",
+          "type"
+        ],
+        "title": "ExportedTrackFeedback",
+        "type": "object"
+      },
+      "ExportedTrackRating": {
+        "additionalProperties": false,
+        "properties": {
+          "artist": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Artist"
+          },
+          "at": {
+            "description": "When it was saved, added, rated or changed",
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "rating": {
+            "$ref": "#/components/schemas/TrackRating"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null if the track has left the catalogue",
+            "title": "Title"
+          }
+        },
+        "required": [
+          "title",
+          "artist",
+          "at",
+          "rating"
+        ],
+        "title": "ExportedTrackRating",
+        "type": "object"
+      },
       "FactSource": {
         "properties": {
           "label": {
@@ -1181,6 +1425,18 @@
         ],
         "title": "FactSource",
         "type": "object"
+      },
+      "FeedbackType": {
+        "enum": [
+          "like",
+          "unlike",
+          "dislike",
+          "undislike",
+          "save",
+          "unsave"
+        ],
+        "title": "FeedbackType",
+        "type": "string"
       },
       "Freshness": {
         "enum": [
@@ -1488,6 +1744,42 @@
         "title": "LoginRequest",
         "type": "object"
       },
+      "Marks": {
+        "description": "What the user has marked, so that every track in the app can show it.",
+        "properties": {
+          "disliked": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Disliked",
+            "type": "array"
+          },
+          "liked": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Liked",
+            "type": "array"
+          },
+          "saved": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Saved",
+            "type": "array"
+          }
+        },
+        "required": [
+          "liked",
+          "disliked",
+          "saved"
+        ],
+        "title": "Marks",
+        "type": "object"
+      },
       "MoodCount": {
         "properties": {
           "count": {
@@ -1522,6 +1814,45 @@
         ],
         "title": "MoodLabel",
         "type": "string"
+      },
+      "NewPlaylist": {
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "track_ids": {
+            "default": [],
+            "description": "The first tracks, in order",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 500,
+            "title": "Track Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "NewPlaylist",
+        "type": "object"
       },
       "NoSongVideos": {
         "properties": {
@@ -1720,6 +2051,172 @@
           "started_at"
         ],
         "title": "PlayResponse",
+        "type": "object"
+      },
+      "Playlist": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "missing_count": {
+            "description": "Tracks of the playlist that have left the catalogue",
+            "title": "Missing Count",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "track_count": {
+            "title": "Track Count",
+            "type": "integer"
+          },
+          "tracks": {
+            "items": {
+              "$ref": "#/components/schemas/Track"
+            },
+            "title": "Tracks",
+            "type": "array"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "description",
+          "track_count",
+          "created_at",
+          "updated_at",
+          "tracks",
+          "missing_count"
+        ],
+        "title": "Playlist",
+        "type": "object"
+      },
+      "PlaylistChange": {
+        "additionalProperties": false,
+        "description": "Only the fields that are sent change. A null description removes it.",
+        "properties": {
+          "description": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "name": {
+            "default": "-",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "title": "PlaylistChange",
+        "type": "object"
+      },
+      "PlaylistList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PlaylistSummary"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "PlaylistList",
+        "type": "object"
+      },
+      "PlaylistSummary": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "track_count": {
+            "title": "Track Count",
+            "type": "integer"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "description",
+          "track_count",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "PlaylistSummary",
+        "type": "object"
+      },
+      "RatingRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "rating": {
+            "$ref": "#/components/schemas/TrackRating"
+          }
+        },
+        "required": [
+          "rating"
+        ],
+        "title": "RatingRequest",
         "type": "object"
       },
       "ReadinessResponse": {
@@ -2347,6 +2844,26 @@
         "title": "Track",
         "type": "object"
       },
+      "TrackOrder": {
+        "additionalProperties": false,
+        "properties": {
+          "track_ids": {
+            "description": "Every track shown, in the new order",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 500,
+            "title": "Track Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "track_ids"
+        ],
+        "title": "TrackOrder",
+        "type": "object"
+      },
       "TrackPage": {
         "properties": {
           "items": {
@@ -2374,6 +2891,14 @@
         ],
         "title": "TrackPage",
         "type": "object"
+      },
+      "TrackRating": {
+        "enum": [
+          "like",
+          "dislike"
+        ],
+        "title": "TrackRating",
+        "type": "string"
       },
       "UnavailablePlayback": {
         "properties": {
@@ -3642,6 +4167,208 @@
         ]
       }
     },
+    "/api/v1/me/library/tracks": {
+      "get": {
+        "operationId": "list_saved_tracks_api_v1_me_library_tracks_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "From `next_cursor`",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 40,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "From `next_cursor`",
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrackPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Not signed in (problem details)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "description": "Too many requests (problem details, with `Retry-After`)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Saved tracks, the latest first",
+        "tags": [
+          "library"
+        ]
+      }
+    },
+    "/api/v1/me/library/tracks/{track_id}": {
+      "delete": {
+        "operationId": "unsave_track_api_v1_me_library_tracks__track_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "track_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Track Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Not signed in (problem details)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "description": "Too many requests (problem details, with `Retry-After`)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Take a track out of the saved ones",
+        "tags": [
+          "library"
+        ]
+      },
+      "put": {
+        "operationId": "save_track_api_v1_me_library_tracks__track_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "track_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Track Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Not signed in (problem details)"
+          },
+          "404": {
+            "description": "Not there, or not yours (problem details)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "description": "Too many requests (problem details, with `Retry-After`)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Save a track",
+        "tags": [
+          "library"
+        ]
+      }
+    },
+    "/api/v1/me/marks": {
+      "get": {
+        "operationId": "get_marks_api_v1_me_marks_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Marks"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Not signed in (problem details)"
+          },
+          "429": {
+            "description": "Too many requests (problem details, with `Retry-After`)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "IDs of every track the user liked, disliked or saved",
+        "tags": [
+          "library"
+        ]
+      }
+    },
     "/api/v1/me/onboarding": {
       "post": {
         "operationId": "finish_onboarding_api_v1_me_onboarding_post",
@@ -3691,6 +4418,194 @@
         "summary": "Save the answers of the welcome screen",
         "tags": [
           "me"
+        ]
+      }
+    },
+    "/api/v1/me/ratings": {
+      "get": {
+        "operationId": "list_rated_tracks_api_v1_me_ratings_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "rating",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/TrackRating"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "From `next_cursor`",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 40,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "From `next_cursor`",
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrackPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Not signed in (problem details)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "description": "Too many requests (problem details, with `Retry-After`)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Liked or disliked tracks, the latest first",
+        "tags": [
+          "library"
+        ]
+      }
+    },
+    "/api/v1/me/ratings/{track_id}": {
+      "delete": {
+        "operationId": "remove_track_rating_api_v1_me_ratings__track_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "track_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Track Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Not signed in (problem details)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "description": "Too many requests (problem details, with `Retry-After`)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Take back a like or dislike",
+        "tags": [
+          "library"
+        ]
+      },
+      "put": {
+        "operationId": "rate_track_api_v1_me_ratings__track_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "track_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Track Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RatingRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Not signed in (problem details)"
+          },
+          "404": {
+            "description": "Not there, or not yours (problem details)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "description": "Too many requests (problem details, with `Retry-After`)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Like a track, or say that it is not for you",
+        "tags": [
+          "library"
         ]
       }
     },
@@ -4076,6 +4991,457 @@
         "summary": "Correct a check-in",
         "tags": [
           "mood"
+        ]
+      }
+    },
+    "/api/v1/playlists": {
+      "get": {
+        "operationId": "list_playlists_api_v1_playlists_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaylistList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Not signed in (problem details)"
+          },
+          "429": {
+            "description": "Too many requests (problem details, with `Retry-After`)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "The user's playlists, the last changed first",
+        "tags": [
+          "library"
+        ]
+      },
+      "post": {
+        "operationId": "create_playlist_api_v1_playlists_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewPlaylist"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaylistSummary"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Not signed in (problem details)"
+          },
+          "404": {
+            "description": "Not there, or not yours (problem details)"
+          },
+          "409": {
+            "description": "Too many already, or changed since it was read (problem details)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "description": "Too many requests (problem details, with `Retry-After`)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create a private playlist",
+        "tags": [
+          "library"
+        ]
+      }
+    },
+    "/api/v1/playlists/{playlist_id}": {
+      "delete": {
+        "operationId": "delete_playlist_api_v1_playlists__playlist_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "playlist_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Playlist Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Not signed in (problem details)"
+          },
+          "404": {
+            "description": "Not there, or not yours (problem details)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "description": "Too many requests (problem details, with `Retry-After`)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Delete a playlist for good",
+        "tags": [
+          "library"
+        ]
+      },
+      "get": {
+        "operationId": "get_playlist_api_v1_playlists__playlist_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "playlist_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Playlist Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Playlist"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Not signed in (problem details)"
+          },
+          "404": {
+            "description": "Not there, or not yours (problem details)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "description": "Too many requests (problem details, with `Retry-After`)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "A playlist and its tracks",
+        "tags": [
+          "library"
+        ]
+      },
+      "patch": {
+        "operationId": "change_playlist_api_v1_playlists__playlist_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "playlist_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Playlist Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlaylistChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaylistSummary"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Not signed in (problem details)"
+          },
+          "404": {
+            "description": "Not there, or not yours (problem details)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "description": "Too many requests (problem details, with `Retry-After`)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Rename or describe a playlist",
+        "tags": [
+          "library"
+        ]
+      }
+    },
+    "/api/v1/playlists/{playlist_id}/tracks": {
+      "post": {
+        "operationId": "add_playlist_tracks_api_v1_playlists__playlist_id__tracks_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "playlist_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Playlist Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddTracks"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AddedTracks"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Not signed in (problem details)"
+          },
+          "404": {
+            "description": "Not there, or not yours (problem details)"
+          },
+          "409": {
+            "description": "Too many already, or changed since it was read (problem details)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "description": "Too many requests (problem details, with `Retry-After`)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Add tracks at the end",
+        "tags": [
+          "library"
+        ]
+      }
+    },
+    "/api/v1/playlists/{playlist_id}/tracks/order": {
+      "put": {
+        "operationId": "order_playlist_tracks_api_v1_playlists__playlist_id__tracks_order_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "playlist_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Playlist Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrackOrder"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Not signed in (problem details)"
+          },
+          "404": {
+            "description": "Not there, or not yours (problem details)"
+          },
+          "409": {
+            "description": "Too many already, or changed since it was read (problem details)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "description": "Too many requests (problem details, with `Retry-After`)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Put the tracks in a new order",
+        "tags": [
+          "library"
+        ]
+      }
+    },
+    "/api/v1/playlists/{playlist_id}/tracks/{track_id}": {
+      "delete": {
+        "operationId": "remove_playlist_track_api_v1_playlists__playlist_id__tracks__track_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "playlist_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Playlist Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "track_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Track Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Not signed in (problem details)"
+          },
+          "404": {
+            "description": "Not there, or not yours (problem details)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "description": "Too many requests (problem details, with `Retry-After`)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Take a track out of a playlist",
+        "tags": [
+          "library"
         ]
       }
     },
