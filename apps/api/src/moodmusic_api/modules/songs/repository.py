@@ -86,6 +86,23 @@ class SongRepository:
             found = (await conn.execute(sa.select(family.c.mbid))).scalars().all()
         return [survivor, *(other for other in found if other != survivor)]
 
+    async def current_ids(self, mbids: Collection[UUID]) -> dict[UUID, UUID]:
+        """The surviving recording's ID for each stored one."""
+        c = report_songs.c
+        current = {mbid: mbid for mbid in mbids}
+        async with self.transaction() as conn:
+            for _ in range(_MAX_MERGE_HOPS):
+                rows = await conn.execute(
+                    sa.select(c.mbid, c.merged_into).where(
+                        c.mbid.in_(set(current.values())), c.merged_into.is_not(None)
+                    )
+                )
+                merged = {row.mbid: row.merged_into for row in rows}
+                if not merged:
+                    break
+                current = {mbid: merged.get(now, now) for mbid, now in current.items()}
+        return current
+
     async def get_names(self, mbids: Collection[UUID]) -> dict[UUID, tuple[str, str]]:
         """Title and artist by recording ID."""
         c = report_songs.c

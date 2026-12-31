@@ -131,30 +131,29 @@
         "title": "Activity",
         "type": "string"
       },
-      "AddTracks": {
+      "AddItems": {
         "additionalProperties": false,
         "properties": {
-          "track_ids": {
+          "items": {
             "items": {
-              "format": "uuid",
-              "type": "string"
+              "$ref": "#/components/schemas/Item"
             },
-            "maxItems": 500,
+            "maxItems": 100,
             "minItems": 1,
-            "title": "Track Ids",
+            "title": "Items",
             "type": "array"
           }
         },
         "required": [
-          "track_ids"
+          "items"
         ],
-        "title": "AddTracks",
+        "title": "AddItems",
         "type": "object"
       },
-      "AddedTracks": {
+      "AddedItems": {
         "properties": {
           "added": {
-            "description": "Tracks that were in the playlist already do not count",
+            "description": "What was in the playlist already does not count",
             "title": "Added",
             "type": "integer"
           }
@@ -162,7 +161,7 @@
         "required": [
           "added"
         ],
-        "title": "AddedTracks",
+        "title": "AddedItems",
         "type": "object"
       },
       "Album": {
@@ -1284,6 +1283,10 @@
             "title": "At",
             "type": "string"
           },
+          "kind": {
+            "$ref": "#/components/schemas/ItemKind",
+            "description": "A catalogue track or a song with a report"
+          },
           "title": {
             "anyOf": [
               {
@@ -1298,6 +1301,7 @@
           }
         },
         "required": [
+          "kind",
           "title",
           "artist",
           "at"
@@ -1325,6 +1329,10 @@
             "title": "At",
             "type": "string"
           },
+          "kind": {
+            "$ref": "#/components/schemas/ItemKind",
+            "description": "A catalogue track or a song with a report"
+          },
           "title": {
             "anyOf": [
               {
@@ -1342,6 +1350,7 @@
           }
         },
         "required": [
+          "kind",
           "title",
           "artist",
           "at",
@@ -1370,8 +1379,12 @@
             "title": "At",
             "type": "string"
           },
+          "kind": {
+            "$ref": "#/components/schemas/ItemKind",
+            "description": "A catalogue track or a song with a report"
+          },
           "rating": {
-            "$ref": "#/components/schemas/TrackRating"
+            "$ref": "#/components/schemas/Rating"
           },
           "title": {
             "anyOf": [
@@ -1387,6 +1400,7 @@
           }
         },
         "required": [
+          "kind",
           "title",
           "artist",
           "at",
@@ -1611,6 +1625,53 @@
         "title": "HistorySong",
         "type": "object"
       },
+      "Item": {
+        "additionalProperties": false,
+        "description": "A catalogue track by its ID, or a song with a report by its MusicBrainz ID.",
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ItemKind"
+          }
+        },
+        "required": [
+          "kind",
+          "id"
+        ],
+        "title": "Item",
+        "type": "object"
+      },
+      "ItemKind": {
+        "enum": [
+          "track",
+          "song"
+        ],
+        "title": "ItemKind",
+        "type": "string"
+      },
+      "ItemOrder": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "description": "Everything shown, in the new order",
+            "items": {
+              "$ref": "#/components/schemas/Item"
+            },
+            "maxItems": 500,
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "ItemOrder",
+        "type": "object"
+      },
       "Label": {
         "properties": {
           "name": {
@@ -1648,6 +1709,90 @@
           "items"
         ],
         "title": "LabelList",
+        "type": "object"
+      },
+      "LibraryItem": {
+        "description": "Either a track or a song.",
+        "properties": {
+          "song": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LibrarySong"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "track": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Track"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "track",
+          "song"
+        ],
+        "title": "LibraryItem",
+        "type": "object"
+      },
+      "LibraryPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/LibraryItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "title": "LibraryPage",
+        "type": "object"
+      },
+      "LibrarySong": {
+        "description": "A song with a report. It plays on its report page, in YouTube's player.",
+        "properties": {
+          "artist": {
+            "title": "Artist",
+            "type": "string"
+          },
+          "mbid": {
+            "format": "uuid",
+            "title": "Mbid",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "mbid",
+          "title",
+          "artist"
+        ],
+        "title": "LibrarySong",
         "type": "object"
       },
       "LicenseInfo": {
@@ -1745,7 +1890,7 @@
         "type": "object"
       },
       "Marks": {
-        "description": "What the user has marked, so that every track in the app can show it.",
+        "description": "IDs of the tracks and songs the user has marked, so that the app can show it everywhere.\n\nA song that MusicBrainz merged into another is listed under both IDs.",
         "properties": {
           "disliked": {
             "items": {
@@ -1830,22 +1975,21 @@
             ],
             "title": "Description"
           },
+          "items": {
+            "default": [],
+            "description": "The first tracks and songs, in order",
+            "items": {
+              "$ref": "#/components/schemas/Item"
+            },
+            "maxItems": 500,
+            "title": "Items",
+            "type": "array"
+          },
           "name": {
             "maxLength": 100,
             "minLength": 1,
             "title": "Name",
             "type": "string"
-          },
-          "track_ids": {
-            "default": [],
-            "description": "The first tracks, in order",
-            "items": {
-              "format": "uuid",
-              "type": "string"
-            },
-            "maxItems": 500,
-            "title": "Track Ids",
-            "type": "array"
           }
         },
         "required": [
@@ -2076,6 +2220,17 @@
             "title": "Id",
             "type": "string"
           },
+          "item_count": {
+            "title": "Item Count",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/LibraryItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
           "missing_count": {
             "description": "Tracks of the playlist that have left the catalogue",
             "title": "Missing Count",
@@ -2084,17 +2239,6 @@
           "name": {
             "title": "Name",
             "type": "string"
-          },
-          "track_count": {
-            "title": "Track Count",
-            "type": "integer"
-          },
-          "tracks": {
-            "items": {
-              "$ref": "#/components/schemas/Track"
-            },
-            "title": "Tracks",
-            "type": "array"
           },
           "updated_at": {
             "format": "date-time",
@@ -2106,10 +2250,10 @@
           "id",
           "name",
           "description",
-          "track_count",
+          "item_count",
           "created_at",
           "updated_at",
-          "tracks",
+          "items",
           "missing_count"
         ],
         "title": "Playlist",
@@ -2181,13 +2325,13 @@
             "title": "Id",
             "type": "string"
           },
+          "item_count": {
+            "title": "Item Count",
+            "type": "integer"
+          },
           "name": {
             "title": "Name",
             "type": "string"
-          },
-          "track_count": {
-            "title": "Track Count",
-            "type": "integer"
           },
           "updated_at": {
             "format": "date-time",
@@ -2199,18 +2343,26 @@
           "id",
           "name",
           "description",
-          "track_count",
+          "item_count",
           "created_at",
           "updated_at"
         ],
         "title": "PlaylistSummary",
         "type": "object"
       },
+      "Rating": {
+        "enum": [
+          "like",
+          "dislike"
+        ],
+        "title": "Rating",
+        "type": "string"
+      },
       "RatingRequest": {
         "additionalProperties": false,
         "properties": {
           "rating": {
-            "$ref": "#/components/schemas/TrackRating"
+            "$ref": "#/components/schemas/Rating"
           }
         },
         "required": [
@@ -2844,26 +2996,6 @@
         "title": "Track",
         "type": "object"
       },
-      "TrackOrder": {
-        "additionalProperties": false,
-        "properties": {
-          "track_ids": {
-            "description": "Every track shown, in the new order",
-            "items": {
-              "format": "uuid",
-              "type": "string"
-            },
-            "maxItems": 500,
-            "title": "Track Ids",
-            "type": "array"
-          }
-        },
-        "required": [
-          "track_ids"
-        ],
-        "title": "TrackOrder",
-        "type": "object"
-      },
       "TrackPage": {
         "properties": {
           "items": {
@@ -2891,14 +3023,6 @@
         ],
         "title": "TrackPage",
         "type": "object"
-      },
-      "TrackRating": {
-        "enum": [
-          "like",
-          "dislike"
-        ],
-        "title": "TrackRating",
-        "type": "string"
       },
       "UnavailablePlayback": {
         "properties": {
@@ -4167,9 +4291,9 @@
         ]
       }
     },
-    "/api/v1/me/library/tracks": {
+    "/api/v1/me/library": {
       "get": {
-        "operationId": "list_saved_tracks_api_v1_me_library_tracks_get",
+        "operationId": "list_saved_api_v1_me_library_get",
         "parameters": [
           {
             "in": "query",
@@ -4208,7 +4332,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/TrackPage"
+                  "$ref": "#/components/schemas/LibraryPage"
                 }
               }
             },
@@ -4236,23 +4360,31 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Saved tracks, the latest first",
+        "summary": "Saved tracks and songs, the latest first",
         "tags": [
           "library"
         ]
       }
     },
-    "/api/v1/me/library/tracks/{track_id}": {
+    "/api/v1/me/library/{kind}/{item_id}": {
       "delete": {
-        "operationId": "unsave_track_api_v1_me_library_tracks__track_id__delete",
+        "operationId": "unsave_item_api_v1_me_library__kind___item_id__delete",
         "parameters": [
           {
             "in": "path",
-            "name": "track_id",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ItemKind"
+            }
+          },
+          {
+            "in": "path",
+            "name": "item_id",
             "required": true,
             "schema": {
               "format": "uuid",
-              "title": "Track Id",
+              "title": "Item Id",
               "type": "string"
             }
           }
@@ -4283,21 +4415,29 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Take a track out of the saved ones",
+        "summary": "Take a track or song out of the saved ones",
         "tags": [
           "library"
         ]
       },
       "put": {
-        "operationId": "save_track_api_v1_me_library_tracks__track_id__put",
+        "operationId": "save_item_api_v1_me_library__kind___item_id__put",
         "parameters": [
           {
             "in": "path",
-            "name": "track_id",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ItemKind"
+            }
+          },
+          {
+            "in": "path",
+            "name": "item_id",
             "required": true,
             "schema": {
               "format": "uuid",
-              "title": "Track Id",
+              "title": "Item Id",
               "type": "string"
             }
           }
@@ -4331,7 +4471,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Save a track",
+        "summary": "Save a track or song",
         "tags": [
           "library"
         ]
@@ -4363,7 +4503,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "IDs of every track the user liked, disliked or saved",
+        "summary": "IDs of everything the user liked, disliked or saved",
         "tags": [
           "library"
         ]
@@ -4423,14 +4563,14 @@
     },
     "/api/v1/me/ratings": {
       "get": {
-        "operationId": "list_rated_tracks_api_v1_me_ratings_get",
+        "operationId": "list_rated_api_v1_me_ratings_get",
         "parameters": [
           {
             "in": "query",
             "name": "rating",
             "required": true,
             "schema": {
-              "$ref": "#/components/schemas/TrackRating"
+              "$ref": "#/components/schemas/Rating"
             }
           },
           {
@@ -4470,7 +4610,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/TrackPage"
+                  "$ref": "#/components/schemas/LibraryPage"
                 }
               }
             },
@@ -4498,23 +4638,31 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Liked or disliked tracks, the latest first",
+        "summary": "Liked or disliked tracks and songs, the latest first",
         "tags": [
           "library"
         ]
       }
     },
-    "/api/v1/me/ratings/{track_id}": {
+    "/api/v1/me/ratings/{kind}/{item_id}": {
       "delete": {
-        "operationId": "remove_track_rating_api_v1_me_ratings__track_id__delete",
+        "operationId": "remove_item_rating_api_v1_me_ratings__kind___item_id__delete",
         "parameters": [
           {
             "in": "path",
-            "name": "track_id",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ItemKind"
+            }
+          },
+          {
+            "in": "path",
+            "name": "item_id",
             "required": true,
             "schema": {
               "format": "uuid",
-              "title": "Track Id",
+              "title": "Item Id",
               "type": "string"
             }
           }
@@ -4551,15 +4699,23 @@
         ]
       },
       "put": {
-        "operationId": "rate_track_api_v1_me_ratings__track_id__put",
+        "operationId": "rate_item_api_v1_me_ratings__kind___item_id__put",
         "parameters": [
           {
             "in": "path",
-            "name": "track_id",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ItemKind"
+            }
+          },
+          {
+            "in": "path",
+            "name": "item_id",
             "required": true,
             "schema": {
               "format": "uuid",
-              "title": "Track Id",
+              "title": "Item Id",
               "type": "string"
             }
           }
@@ -4603,7 +4759,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Like a track, or say that it is not for you",
+        "summary": "Like a track or song, or say that it is not for you",
         "tags": [
           "library"
         ]
@@ -5181,7 +5337,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "A playlist and its tracks",
+        "summary": "A playlist and what is in it",
         "tags": [
           "library"
         ]
@@ -5252,9 +5408,9 @@
         ]
       }
     },
-    "/api/v1/playlists/{playlist_id}/tracks": {
+    "/api/v1/playlists/{playlist_id}/items": {
       "post": {
-        "operationId": "add_playlist_tracks_api_v1_playlists__playlist_id__tracks_post",
+        "operationId": "add_playlist_items_api_v1_playlists__playlist_id__items_post",
         "parameters": [
           {
             "in": "path",
@@ -5271,7 +5427,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/AddTracks"
+                "$ref": "#/components/schemas/AddItems"
               }
             }
           },
@@ -5282,7 +5438,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AddedTracks"
+                  "$ref": "#/components/schemas/AddedItems"
                 }
               }
             },
@@ -5316,15 +5472,15 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Add tracks at the end",
+        "summary": "Add tracks and songs at the end",
         "tags": [
           "library"
         ]
       }
     },
-    "/api/v1/playlists/{playlist_id}/tracks/order": {
+    "/api/v1/playlists/{playlist_id}/items/order": {
       "put": {
-        "operationId": "order_playlist_tracks_api_v1_playlists__playlist_id__tracks_order_put",
+        "operationId": "order_playlist_items_api_v1_playlists__playlist_id__items_order_put",
         "parameters": [
           {
             "in": "path",
@@ -5341,7 +5497,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/TrackOrder"
+                "$ref": "#/components/schemas/ItemOrder"
               }
             }
           },
@@ -5379,15 +5535,15 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Put the tracks in a new order",
+        "summary": "Put a playlist in a new order",
         "tags": [
           "library"
         ]
       }
     },
-    "/api/v1/playlists/{playlist_id}/tracks/{track_id}": {
+    "/api/v1/playlists/{playlist_id}/items/{kind}/{item_id}": {
       "delete": {
-        "operationId": "remove_playlist_track_api_v1_playlists__playlist_id__tracks__track_id__delete",
+        "operationId": "remove_playlist_item_api_v1_playlists__playlist_id__items__kind___item_id__delete",
         "parameters": [
           {
             "in": "path",
@@ -5401,11 +5557,19 @@
           },
           {
             "in": "path",
-            "name": "track_id",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ItemKind"
+            }
+          },
+          {
+            "in": "path",
+            "name": "item_id",
             "required": true,
             "schema": {
               "format": "uuid",
-              "title": "Track Id",
+              "title": "Item Id",
               "type": "string"
             }
           }
@@ -5439,7 +5603,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Take a track out of a playlist",
+        "summary": "Take a track or song out of a playlist",
         "tags": [
           "library"
         ]

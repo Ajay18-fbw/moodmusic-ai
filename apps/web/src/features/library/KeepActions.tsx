@@ -1,13 +1,12 @@
 import { useState } from "react";
 import { Link, useLocation } from "react-router";
 
-import type { Track } from "../../api/client";
 import { QUIET_BUTTON } from "../../components/ConfirmDelete";
 import { Icon, type IconName } from "../../components/Icon";
 import { RowButton } from "../../components/RowButton";
 import { useSession } from "../account/session";
-import { artistNames } from "../music/Credit";
-import { type Mark, useMarks, useMarkTrack } from "./api";
+import { type Mark, useMarks, useMarkItem } from "./api";
+import { itemName, type Keepable } from "./item";
 import { PlaylistPicker } from "./PlaylistPicker";
 
 const WORDS: Record<Mark, { action: string; off: IconName; on: IconName }> = {
@@ -16,10 +15,10 @@ const WORDS: Record<Mark, { action: string; off: IconName; on: IconName }> = {
   disliked: { action: "Not for me", off: "dislike", on: "dislike" },
 };
 
-function useMark(track: Track, mark: Mark) {
+function useMark(item: Keepable, mark: Mark) {
   const marks = useMarks().data;
-  const change = useMarkTrack(track.id);
-  const isOn = marks?.[mark].includes(track.id) ?? false;
+  const change = useMarkItem(item);
+  const isOn = marks?.[mark].includes(item.id) ?? false;
   return {
     /** Before that, a click could mean either. */
     isKnown: marks !== undefined,
@@ -30,14 +29,14 @@ function useMark(track: Track, mark: Mark) {
   };
 }
 
-function MarkIconButton({ track, mark }: { track: Track; mark: "liked" | "saved" }) {
-  const { isKnown, isOn, icon, toggle, hasFailed } = useMark(track, mark);
+function MarkIconButton({ item, mark }: { item: Keepable; mark: "liked" | "saved" }) {
+  const { isKnown, isOn, icon, toggle, hasFailed } = useMark(item, mark);
   if (!isKnown) return null;
   return (
     <>
       <RowButton
         icon={icon}
-        label={`${WORDS[mark].action} ${track.title} by ${artistNames(track)}`}
+        label={`${WORDS[mark].action} ${itemName(item)}`}
         aria-pressed={isOn}
         onClick={toggle}
       />
@@ -51,11 +50,11 @@ function MarkIconButton({ track, mark }: { track: Track; mark: "liked" | "saved"
 }
 
 /** Nothing is shown to guests: they have nowhere to keep it. */
-export const LikeButton = ({ track }: { track: Track }) => <MarkIconButton track={track} mark="liked" />;
-export const SaveButton = ({ track }: { track: Track }) => <MarkIconButton track={track} mark="saved" />;
+export const LikeButton = ({ item }: { item: Keepable }) => <MarkIconButton item={item} mark="liked" />;
+export const SaveButton = ({ item }: { item: Keepable }) => <MarkIconButton item={item} mark="saved" />;
 
-function MarkButton({ track, mark }: { track: Track; mark: Mark }) {
-  const { isKnown, isOn, icon, toggle, hasFailed } = useMark(track, mark);
+function MarkButton({ item, mark }: { item: Keepable; mark: Mark }) {
+  const { isKnown, isOn, icon, toggle, hasFailed } = useMark(item, mark);
   return (
     <>
       <button
@@ -77,8 +76,8 @@ function MarkButton({ track, mark }: { track: Track; mark: Mark }) {
   );
 }
 
-/** Every way to keep a track, with words. For pages about one track. */
-export function TrackActions({ track }: { track: Track }) {
+/** Every way to keep a track or song, with words. For pages about one of them. */
+export function KeepActions({ item }: { item: Keepable }) {
   const session = useSession();
   const location = useLocation();
   const [isPicking, setIsPicking] = useState(false);
@@ -89,15 +88,15 @@ export function TrackActions({ track }: { track: Track }) {
         <Link to="/sign-in" state={{ from: location }} className="text-tide underline">
           Sign in
         </Link>{" "}
-        to like this track, save it or add it to a playlist.
+        to like this {item.kind}, save it or add it to a playlist.
       </p>
     );
   }
   return (
     <div className="flex flex-col gap-3">
-      <div role="group" aria-label="Keep this track" className="flex flex-wrap gap-2">
-        <MarkButton track={track} mark="liked" />
-        <MarkButton track={track} mark="saved" />
+      <div role="group" aria-label={`Keep this ${item.kind}`} className="flex flex-wrap gap-2">
+        <MarkButton item={item} mark="liked" />
+        <MarkButton item={item} mark="saved" />
         <button
           type="button"
           aria-expanded={isPicking}
@@ -107,9 +106,9 @@ export function TrackActions({ track }: { track: Track }) {
           <Icon name="playlist" />
           Add to a playlist
         </button>
-        <MarkButton track={track} mark="disliked" />
+        <MarkButton item={item} mark="disliked" />
       </div>
-      {isPicking && <PlaylistPicker track={track} />}
+      {isPicking && <PlaylistPicker item={item} />}
     </div>
   );
 }

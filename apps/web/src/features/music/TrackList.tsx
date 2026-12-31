@@ -1,10 +1,11 @@
 import { type ReactNode, useState } from "react";
 import { Link } from "react-router";
 
-import type { Track } from "../../api/client";
+import type { LibraryItem, Track } from "../../api/client";
 import { Icon } from "../../components/Icon";
 import { RowButton } from "../../components/RowButton";
-import { LikeButton, SaveButton } from "../library/TrackActions";
+import { LikeButton, SaveButton } from "../library/KeepActions";
+import { itemName, type Keepable, songItem, trackItem } from "../library/item";
 import { PlaylistPicker } from "../library/PlaylistPicker";
 import { useSession } from "../account/session";
 import { usePlayer } from "../player/context";
@@ -17,11 +18,10 @@ import { ArtistLinks, artistNames, Credit } from "./Credit";
 interface TrackRowProps {
   track: Track;
   onPlay: () => void;
-  /** In place of the usual buttons. */
-  actions?: ReactNode;
+  actions: ReactNode;
 }
 
-export function TrackRow({ track, onPlay, actions }: TrackRowProps) {
+function TrackRow({ track, onPlay, actions }: TrackRowProps) {
   const player = usePlayer();
   const isCurrent = player.current?.track.id === track.id;
   const isPlaying = isCurrent && player.phase === "playing";
@@ -54,52 +54,142 @@ export function TrackRow({ track, onPlay, actions }: TrackRowProps) {
       </div>
       <span className="hidden font-mono text-sm text-fg-muted sm:block">{formatDuration(track.duration_ms)}</span>
       </div>
-      {actions ?? <UsualActions track={track} name={name} />}
+      {actions}
     </li>
   );
 }
 
-function UsualActions({ track, name }: { track: Track; name: string }) {
+/** Songs play only in YouTube's own player, which lives on their report page (ADR-012). */
+function SongRow({ song, actions }: { song: NonNullable<LibraryItem["song"]>; actions: ReactNode }) {
+  return (
+    <li className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1 py-3">
+      <div className="flex min-w-0 basis-60 grow items-center gap-3">
+        {/* Where tracks have their play button. */}
+        <span aria-hidden="true" className="size-11 shrink-0" />
+        <Artwork url={null} className="size-12" />
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <Link to={`/songs/${song.mbid}`} className="font-medium break-words hover:underline">
+            <bdi>{song.title}</bdi>
+          </Link>
+          <span className="text-sm break-words text-fg-muted">
+            <bdi>{song.artist}</bdi>
+          </span>
+          <span className="text-xs text-fg-muted">Plays with YouTube on its own page</span>
+        </div>
+      </div>
+      {actions}
+    </li>
+  );
+}
+
+function UsualActions({ item, track }: { item: Keepable; track: Track | null }) {
   const player = usePlayer();
   const isSignedIn = useSession().status === "signed-in";
   const [isPicking, setIsPicking] = useState(false);
   return (
     <>
       <div className="flex">
-        <LikeButton track={track} />
-        <SaveButton track={track} />
+        <LikeButton item={item} />
+        <SaveButton item={item} />
         {isSignedIn && (
           <RowButton
             icon="playlist"
-            label={`Add ${name} to a playlist`}
+            label={`Add ${itemName(item)} to a playlist`}
             aria-expanded={isPicking}
             onClick={() => setIsPicking(!isPicking)}
           />
         )}
-        <RowButton
-          icon="add"
-          label={`Add ${name} to the queue`}
-          disabled={!track.playable}
-          onClick={() => player.add(track)}
-        />
+        {track && (
+          <RowButton
+            icon="add"
+            label={`Add ${itemName(item)} to the queue`}
+            disabled={!track.playable}
+            onClick={() => player.add(track)}
+          />
+        )}
       </div>
-      {isPicking && isSignedIn && <PlaylistPicker track={track} />}
+      {isPicking && isSignedIn && <PlaylistPicker item={item} />}
     </>
   );
 }
 
-interface TrackListProps {
+interface ItemRowsProps {
+  items: readonly LibraryItem[];
+  isOrdered?: boolean;
+  /** In place of the usual buttons. */
+  actions?: (item: Keepable, index: number) => ReactNode;
+}
+
+/** Tracks and songs, with a button that plays all the tracks. */
+export function ItemRows({ items, isOrdered = false, actions }: ItemRowsProps) {
+  const player = usePlayer();
+  const playable = items.flatMap(({ track }) => (track?.playable ? [track] : []));
+  const hasSongs = items.some(({ song }) => song);
+  const List = isOrdered ? "ol" : "ul";
+  return (
+    <>
+      {(playable.length > 0 || !hasSongs) && (
+        <div className="flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            onClick={() => player.play(playable)}
+            disabled={playable.length === 0}
+            className="flex min-h-11 w-fit items-center gap-2 rounded-xl bg-ember px-4 font-medium text-ink transition-opacity hover:opacity-90 disabled:opacity-40"
+          >
+            <Icon name="play" />
+            Play all
+          </button>
+          {hasSongs && <span className="text-sm text-fg-muted">Leaves out the songs that need YouTube</span>}
+        </div>
+      )}
+      <List className="divide-y divide-line border-y border-line">
+        {items.map(({ track, song }, index) => {
+          if (track) {
+            const item = trackItem(track);
+            return (
+              <TrackRow
+                key={track.id}
+                track={track}
+                onPlay={() => player.play(playable, playable.indexOf(track))}
+                actions={actions?.(item, index) ?? <UsualActions item={item} track={track} />}
+              />
+            );
+          }
+          if (!song) return null;
+          const item = songItem(song);
+          return (
+            <SongRow
+              key={song.mbid}
+              song={song}
+              actions={actions?.(item, index) ?? <UsualActions item={item} track={null} />}
+            />
+          );
+        })}
+      </List>
+    </>
+  );
+}
+
+/** What the list needs of an infinite query, whatever its pages hold. */
+interface PagedQuery {
+  isPending: boolean;
+  error: Error | null;
+  refetch: () => unknown;
+  hasNextPage: boolean;
+  fetchNextPage: () => unknown;
+  isFetchingNextPage: boolean;
+  isFetchNextPageError: boolean;
+}
+
+interface ItemListProps {
   label: string;
-  query: ReturnType<typeof useTracks>;
+  query: PagedQuery;
+  items: readonly LibraryItem[];
   empty: ReactNode;
 }
 
-export function TrackList({ label, query, empty }: TrackListProps) {
-  const player = usePlayer();
-  const tracks = query.data?.pages.flatMap((page) => page.items) ?? [];
-
-  const playable = tracks.filter((track) => track.playable);
-
+/** A list that grows page by page. */
+export function ItemList({ label, query, items, empty }: ItemListProps) {
   if (query.isPending) {
     return (
       <p role="status" className="text-fg-muted">
@@ -107,27 +197,14 @@ export function TrackList({ label, query, empty }: TrackListProps) {
       </p>
     );
   }
-  if (query.isError && tracks.length === 0) {
+  if (query.error && items.length === 0) {
     return <SongProblem error={query.error} onRetry={() => void query.refetch()} />;
   }
-  if (tracks.length === 0 && !query.hasNextPage) return <div role="status">{empty}</div>;
+  if (items.length === 0 && !query.hasNextPage) return <div role="status">{empty}</div>;
 
   return (
     <section aria-label={label} className="flex flex-col gap-3">
-      <button
-        type="button"
-        onClick={() => player.play(playable)}
-        disabled={playable.length === 0}
-        className="flex min-h-11 w-fit items-center gap-2 rounded-xl bg-ember px-4 font-medium text-ink transition-opacity hover:opacity-90 disabled:opacity-40"
-      >
-        <Icon name="play" />
-        Play all
-      </button>
-      <ul className="divide-y divide-line border-y border-line">
-        {tracks.map((track) => (
-          <TrackRow key={track.id} track={track} onPlay={() => player.play(playable, playable.indexOf(track))} />
-        ))}
-      </ul>
+      <ItemRows items={items} />
       {query.isFetchNextPageError && (
         <p role="alert" className="text-sm text-ember">
           The next tracks did not load. Try again.
@@ -145,4 +222,15 @@ export function TrackList({ label, query, empty }: TrackListProps) {
       )}
     </section>
   );
+}
+
+interface TrackListProps {
+  label: string;
+  query: ReturnType<typeof useTracks>;
+  empty: ReactNode;
+}
+
+export function TrackList({ query, ...list }: TrackListProps) {
+  const tracks = query.data?.pages.flatMap((page) => page.items) ?? [];
+  return <ItemList {...list} query={query} items={tracks.map((track) => ({ track, song: null }))} />;
 }

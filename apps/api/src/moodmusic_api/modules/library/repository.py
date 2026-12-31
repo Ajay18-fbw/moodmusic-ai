@@ -12,12 +12,16 @@ import sqlalchemy as sa
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncConnection
 
+from moodmusic_api.modules.feedback.items import ItemRef
+
 _metadata = sa.MetaData(schema="activity")
 _saved = sa.Table(
     "library_tracks",
     _metadata,
-    sa.Column("user_id", sa.Uuid(), primary_key=True),
-    sa.Column("track_id", sa.Uuid(), primary_key=True),
+    sa.Column("id", sa.BigInteger(), primary_key=True),
+    sa.Column("user_id", sa.Uuid()),
+    sa.Column("track_id", sa.Uuid()),
+    sa.Column("song_mbid", sa.Uuid()),
     sa.Column("saved_at", sa.DateTime(timezone=True)),
 )
 _playlists = sa.Table(
@@ -33,8 +37,10 @@ _playlists = sa.Table(
 _entries = sa.Table(
     "playlist_tracks",
     _metadata,
-    sa.Column("playlist_id", sa.Uuid(), primary_key=True),
-    sa.Column("track_id", sa.Uuid(), primary_key=True),
+    sa.Column("id", sa.BigInteger(), primary_key=True),
+    sa.Column("playlist_id", sa.Uuid()),
+    sa.Column("track_id", sa.Uuid()),
+    sa.Column("song_mbid", sa.Uuid()),
     sa.Column("position", sa.Integer()),
     sa.Column("added_at", sa.DateTime(timezone=True)),
 )
@@ -47,47 +53,43 @@ class PlaylistRow:
     description: str | None
     created_at: datetime
     updated_at: datetime
-    track_count: int
+    item_count: int
 
 
 @dataclass(frozen=True, slots=True)
 class EntryRow:
     playlist_id: UUID
-    track_id: UUID
+    item: ItemRef
     added_at: datetime
 
 
-# ------------------------------------------------------------------ saved tracks
-async def save_track(conn: AsyncConnection, user_id: UUID, track_id: UUID) -> bool:
+# ------------------------------------------------------------------ saved tracks and songs
+async def save_item(conn: AsyncConnection, user_id: UUID, item: ItemRef) -> bool:
     """False if it was saved already."""
     result = await conn.execute(
-        insert(_saved).values(user_id=user_id, track_id=track_id).on_conflict_do_nothing()
+        insert(_saved).values(user_id=user_id, **item.columns).on_conflict_do_nothing()
     )
     return result.rowcount == 1
 
 
-async def unsave_track(conn: AsyncConnection, user_id: UUID, track_id: UUID) -> bool:
-    c = _saved.c
-    result = await conn.execute(
-        sa.delete(_saved).where(c.user_id == user_id, c.track_id == track_id)
-    )
+async def unsave_item(conn: AsyncConnection, user_id: UUID, item: ItemRef) -> bool:
+    result = await conn.execute(sa.delete(_saved).filter_by(user_id=user_id, **item.columns))
     return result.rowcount == 1
 
 
 async def list_saved(
     conn: AsyncConnection, user_id: UUID, *, limit: int | None = None, offset: int = 0
-) -> Sequence[sa.Row[Any, Any]]:
+) -> Sequence[tuple[ItemRef, datetime]]:
     """The last saved first."""
     c = _saved.c
-    return (
-        await conn.execute(
-            sa.select(c.track_id, c.saved_at)
-            .where(c.user_id == user_id)
-            .order_by(c.saved_at.desc(), c.track_id)
-            .limit(limit)
-            .offset(offset)
-        )
-    ).all()
+    rows = await conn.execute(
+        sa.select(c.track_id, c.song_mbid, c.saved_at)
+        .where(c.user_id == user_id)
+        .order_by(c.saved_at.desc(), c.id.desc())
+        .limit(limit)
+        .offset(offset)
+    )
+    return [(ItemRef.of(row.track_id, row.song_mbid), row.saved_at) for row in rows]
 
 
 # ------------------------------------------------------------------ playlists
@@ -108,7 +110,7 @@ async def list_playlists(
     count = sa.select(sa.func.count()).where(_entries.c.playlist_id == c.id).scalar_subquery()
     query = (
         sa.select(
-            c.id, c.name, c.description, c.created_at, c.updated_at, count.label("track_count")
+            c.id, c.name, c.description, c.created_at, c.updated_at, count.label("item_count")
         )
         .where(c.user_id == user_id)
         .order_by(c.updated_at.desc(), c.id)
@@ -143,44 +145,48 @@ async def list_entries(conn: AsyncConnection, playlist_ids: Sequence[UUID]) -> l
     """In playlist order. The caller checks that the playlists belong to the user."""
     c = _entries.c
     rows = await conn.execute(
-        sa.select(c.playlist_id, c.track_id, c.added_at)
+        sa.select(c.playlist_id, c.track_id, c.song_mbid, c.added_at)
         .where(c.playlist_id.in_(playlist_ids))
         .order_by(c.playlist_id, c.position)
     )
-    return [EntryRow(**row._mapping) for row in rows]
+    return [
+        EntryRow(row.playlist_id, ItemRef.of(row.track_id, row.song_mbid), row.added_at)
+        for row in rows
+    ]
 
 
 async def append_entries(
-    conn: AsyncConnection, playlist_id: UUID, track_ids: Sequence[UUID]
+    conn: AsyncConnection, playlist_id: UUID, items: Sequence[ItemRef]
 ) -> None:
     last = await conn.scalar(
         sa.select(sa.func.max(_entries.c.position)).where(_entries.c.playlist_id == playlist_id)
     )
     start = 0 if last is None else last + 1
-    if track_ids:
+    if items:
         await conn.execute(
             sa.insert(_entries),
             [
-                {"playlist_id": playlist_id, "track_id": track_id, "position": start + offset}
-                for offset, track_id in enumerate(track_ids)
+                {"playlist_id": playlist_id, "track_id": None, "song_mbid": None, "position": place}
+                | item.columns
+                for place, item in enumerate(items, start)
             ],
         )
 
 
-async def remove_entry(conn: AsyncConnection, playlist_id: UUID, track_id: UUID) -> bool:
-    c = _entries.c
+async def remove_entry(conn: AsyncConnection, playlist_id: UUID, item: ItemRef) -> bool:
     result = await conn.execute(
-        sa.delete(_entries).where(c.playlist_id == playlist_id, c.track_id == track_id)
+        sa.delete(_entries).filter_by(playlist_id=playlist_id, **item.columns)
     )
     return result.rowcount == 1
 
 
 async def reorder_entries(
-    conn: AsyncConnection, playlist_id: UUID, track_ids: Sequence[UUID]
+    conn: AsyncConnection, playlist_id: UUID, items: Sequence[ItemRef]
 ) -> None:
-    """`track_ids` names every track of the playlist."""
+    """`items` names everything in the playlist."""
     c = _entries.c
-    order = sa.func.array_position(sa.cast(list(track_ids), sa.ARRAY(sa.Uuid())), c.track_id)
+    ids = sa.cast([item.id for item in items], sa.ARRAY(sa.Uuid()))
+    order = sa.func.array_position(ids, sa.func.coalesce(c.track_id, c.song_mbid))
     await conn.execute(
         sa.update(_entries).where(c.playlist_id == playlist_id).values(position=order)
     )

@@ -36,7 +36,7 @@ function NewPlaylist() {
       isBusy={creating.isPending}
       error={creating.error}
       onSubmit={(details) =>
-        creating.mutate({ ...details, track_ids: [] }, { onSuccess: ({ id }) => void navigate(`/library/playlists/${id}`) })
+        creating.mutate({ ...details, items: [] }, { onSuccess: ({ id }) => void navigate(`/library/playlists/${id}`) })
       }
     >
       <button type="button" onClick={() => setIsOpen(false)} className={QUIET_BUTTON}>
@@ -59,7 +59,7 @@ function Playlists() {
   if (playlists.data.items.length === 0) return <p role="status">You have no playlists yet.</p>;
   return (
     <ul aria-label="Your playlists" className="divide-y divide-line border-y border-line">
-      {playlists.data.items.map(({ id, name, description, track_count }) => (
+      {playlists.data.items.map(({ id, name, description, item_count }) => (
         <li key={id} className="flex flex-col py-2">
           <Link
             to={`/library/playlists/${id}`}
@@ -67,7 +67,7 @@ function Playlists() {
           >
             <bdi className="min-w-0">{name}</bdi>
           </Link>
-          <span className="text-sm text-fg-muted">{countTracks(track_count)}</span>
+          <span className="text-sm text-fg-muted">{countTracks(item_count)}</span>
           {description && <span className="text-sm break-words text-fg-muted">{description}</span>}
         </li>
       ))}

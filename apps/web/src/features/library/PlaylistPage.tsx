@@ -1,16 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 
-import { ApiError, type Playlist, type Track } from "../../api/client";
+import { ApiError, type LibraryItem, type Playlist } from "../../api/client";
 import { ConfirmDelete, QUIET_BUTTON } from "../../components/ConfirmDelete";
-import { Icon } from "../../components/Icon";
 import { RowButton } from "../../components/RowButton";
-import { artistNames } from "../music/Credit";
-import { TrackRow } from "../music/TrackList";
-import { usePlayer } from "../player/context";
+import { ItemRows } from "../music/TrackList";
 import { SongProblem } from "../songs/SongProblem";
 import { useDocumentTitle } from "../songs/useDocumentTitle";
-import { useChangePlaylist, useDeletePlaylist, usePlaylist, useRemoveFromPlaylist, useSortPlaylist } from "./api";
+import { useChangePlaylist, useDeletePlaylist, useForgetPlaylistOnLeave, usePlaylist, useRemoveFromPlaylist, useSortPlaylist } from "./api";
+import { itemName, itemPath, type Keepable } from "./item";
 import { OnlySignedIn } from "./LibraryLayout";
 import { PlaylistForm } from "./PlaylistForm";
 import { countTracks } from "./words";
@@ -68,7 +66,7 @@ function LoadedPlaylist({ id }: { id: string }) {
 }
 
 function Details({ playlist }: { playlist: Playlist }) {
-  const { id, name, description, track_count, missing_count } = playlist;
+  const { id, name, description, item_count, missing_count } = playlist;
   const [isEditing, setIsEditing] = useState<boolean | null>(null); // null: not opened yet
   const changing = useChangePlaylist(id);
 
@@ -104,7 +102,7 @@ function Details({ playlist }: { playlist: Playlist }) {
         <bdi>{name}</bdi>
       </h1>
       {description && <p className="max-w-prose break-words whitespace-pre-line">{description}</p>}
-      <p className="text-sm text-fg-muted">{countTracks(track_count)} · Only you can see this playlist</p>
+      <p className="text-sm text-fg-muted">{countTracks(item_count)} · Only you can see this playlist</p>
       {missing_count > 0 && (
         <p className="text-sm text-fg-muted">
           {countTracks(missing_count)} not shown, because {missing_count === 1 ? "it has" : "they have"} left the
@@ -128,37 +126,36 @@ function takeFocus(element: HTMLElement | null) {
   element?.focus();
 }
 
-function Tracks({ playlist: { id, tracks, missing_count } }: { playlist: Playlist }) {
-  const player = usePlayer();
+function Tracks({ playlist: { id, items, missing_count } }: { playlist: Playlist }) {
   const sorting = useSortPlaylist(id);
   const removing = useRemoveFromPlaylist(id);
   const [news, setNews] = useState("");
   const list = useRef<HTMLDivElement>(null);
-  const moved = useRef<{ id: string; by: -1 | 1 } | null>(null);
-  const playable = tracks.filter((track) => track.playable);
+  const moved = useRef<{ path: string; by: -1 | 1 } | null>(null);
 
   // A moved row loses the focus, and at the end of the list its button is switched off.
   useEffect(() => {
     if (!moved.current) return;
-    const { id: trackId, by } = moved.current;
+    const { path, by } = moved.current;
     moved.current = null;
     const button = (direction: -1 | 1) =>
-      list.current?.querySelector<HTMLButtonElement>(`[data-move="${trackId}/${direction}"]:enabled`);
+      list.current?.querySelector<HTMLButtonElement>(`[data-move="${path}/${direction}"]:enabled`);
     (button(by) ?? button(by === 1 ? -1 : 1))?.focus();
-  }, [tracks]);
+  }, [items]);
 
-  function move(track: Track, from: number, by: -1 | 1) {
-    const sorted = tracks.toSpliced(from, 1).toSpliced(from + by, 0, track);
-    moved.current = { id: track.id, by };
-    setNews(`${track.title} is now number ${from + by + 1} of ${tracks.length}.`);
+  function move(item: Keepable, from: number, by: -1 | 1) {
+    const sorted: LibraryItem[] = [...items];
+    sorted.splice(from + by, 0, ...sorted.splice(from, 1));
+    moved.current = { path: itemPath(item), by };
+    setNews(`${item.title} is now number ${from + by + 1} of ${items.length}.`);
     removing.reset();
-    sorting.mutate({ tracks: sorted });
+    sorting.mutate({ items: sorted });
   }
 
-  function remove(track: Track) {
-    setNews(`${track.title} was removed.`);
+  function remove(item: Keepable, index: number) {
+    setNews(`${item.title} was removed.`);
     sorting.reset();
-    removing.mutate({ trackId: track.id, tracks: tracks.filter((other) => other !== track) });
+    removing.mutate({ item, items: items.filter((_, other) => other !== index) });
     list.current?.focus();
   }
 
@@ -174,7 +171,7 @@ function Tracks({ playlist: { id, tracks, missing_count } }: { playlist: Playlis
         </p>
       )}
       <div ref={list} tabIndex={-1} className="flex flex-col gap-3 outline-none">
-        {tracks.length === 0 ? (
+        {items.length === 0 ? (
           missing_count === 0 && (
             <p>
               This playlist is empty.{" "}
@@ -185,52 +182,33 @@ function Tracks({ playlist: { id, tracks, missing_count } }: { playlist: Playlis
             </p>
           )
         ) : (
-          <>
-            <button
-              type="button"
-              onClick={() => player.play(playable)}
-              disabled={playable.length === 0}
-              className="flex min-h-11 w-fit items-center gap-2 rounded-xl bg-ember px-4 font-medium text-ink transition-opacity hover:opacity-90 disabled:opacity-40"
-            >
-              <Icon name="play" />
-              Play all
-            </button>
-            <ol className="divide-y divide-line border-y border-line">
-              {tracks.map((track, index) => {
-                const name = `${track.title} by ${artistNames(track)}`;
-                return (
-                  <TrackRow
-                    key={track.id}
-                    track={track}
-                    onPlay={() => player.play(playable, playable.indexOf(track))}
-                    actions={
-                      <div className="flex">
-                        <RowButton
-                          icon="up"
-                          label={`Move ${name} up`}
-                          data-move={`${track.id}/-1`}
-                          disabled={index === 0}
-                          onClick={() => move(track, index, -1)}
-                        />
-                        <RowButton
-                          icon="down"
-                          label={`Move ${name} down`}
-                          data-move={`${track.id}/1`}
-                          disabled={index === tracks.length - 1}
-                          onClick={() => move(track, index, 1)}
-                        />
-                        <RowButton
-                          icon="remove"
-                          label={`Remove ${name} from the playlist`}
-                          onClick={() => remove(track)}
-                        />
-                      </div>
-                    }
-                  />
-                );
-              })}
-            </ol>
-          </>
+          <ItemRows
+            items={items}
+            isOrdered
+            actions={(item, index) => (
+              <div className="flex">
+                <RowButton
+                  icon="up"
+                  label={`Move ${itemName(item)} up`}
+                  data-move={`${itemPath(item)}/-1`}
+                  disabled={index === 0}
+                  onClick={() => move(item, index, -1)}
+                />
+                <RowButton
+                  icon="down"
+                  label={`Move ${itemName(item)} down`}
+                  data-move={`${itemPath(item)}/1`}
+                  disabled={index === items.length - 1}
+                  onClick={() => move(item, index, 1)}
+                />
+                <RowButton
+                  icon="remove"
+                  label={`Remove ${itemName(item)} from the playlist`}
+                  onClick={() => remove(item, index)}
+                />
+              </div>
+            )}
+          />
         )}
       </div>
     </section>
@@ -240,6 +218,7 @@ function Tracks({ playlist: { id, tracks, missing_count } }: { playlist: Playlis
 function Deletion({ id }: { id: string }) {
   const navigate = useNavigate();
   const deletion = useDeletePlaylist(id);
+  useForgetPlaylistOnLeave(id, deletion.isSuccess);
   useEffect(() => {
     if (deletion.isSuccess) void navigate("/library/playlists", { replace: true });
   }, [deletion.isSuccess, navigate]);
@@ -247,7 +226,7 @@ function Deletion({ id }: { id: string }) {
     <ConfirmDelete
       label="Delete playlist"
       confirm="Delete it"
-      warning="This deletes the playlist for good. The tracks stay in the catalogue."
+      warning="This deletes the playlist for good. What is in it stays available."
       failure="The playlist was not deleted. Try again."
       deletion={deletion}
     />

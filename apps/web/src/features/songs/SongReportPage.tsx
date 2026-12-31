@@ -3,6 +3,8 @@ import { Link, useLocation, useParams } from "react-router";
 
 import { ApiError, type FactSource, type SongReportResponse } from "../../api/client";
 import { Icon } from "../../components/Icon";
+import { KeepActions } from "../library/KeepActions";
+import { songItem } from "../library/item";
 import { useSongReport } from "./api";
 import { formatDate, formatDuration } from "./format";
 import { ListenerMoodSection } from "./ListenerMood";
@@ -131,6 +133,7 @@ function Report({ report }: { report: SongReportResponse }) {
         <StaleNotice notice={report.notice} />
       </header>
       {title && <SongVideo key={report.mbid} mbid={report.mbid} title={title} />}
+      {title && <KeepActions key={`keep-${report.mbid}`} item={songItem({ mbid: report.mbid, title, artist: artist ?? "" })} />}
       <Facts report={report} />
       <ListenerMoodSection report={report} />
       {title && <OpenIn title={title} artist={artist} />}

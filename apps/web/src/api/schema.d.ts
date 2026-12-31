@@ -329,15 +329,15 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/me/library/tracks": {
+    "/api/v1/me/library": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Saved tracks, the latest first */
-        get: operations["list_saved_tracks_api_v1_me_library_tracks_get"];
+        /** Saved tracks and songs, the latest first */
+        get: operations["list_saved_api_v1_me_library_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -346,7 +346,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/me/library/tracks/{track_id}": {
+    "/api/v1/me/library/{kind}/{item_id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -354,11 +354,11 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Save a track */
-        put: operations["save_track_api_v1_me_library_tracks__track_id__put"];
+        /** Save a track or song */
+        put: operations["save_item_api_v1_me_library__kind___item_id__put"];
         post?: never;
-        /** Take a track out of the saved ones */
-        delete: operations["unsave_track_api_v1_me_library_tracks__track_id__delete"];
+        /** Take a track or song out of the saved ones */
+        delete: operations["unsave_item_api_v1_me_library__kind___item_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -371,7 +371,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** IDs of every track the user liked, disliked or saved */
+        /** IDs of everything the user liked, disliked or saved */
         get: operations["get_marks_api_v1_me_marks_get"];
         put?: never;
         post?: never;
@@ -405,8 +405,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Liked or disliked tracks, the latest first */
-        get: operations["list_rated_tracks_api_v1_me_ratings_get"];
+        /** Liked or disliked tracks and songs, the latest first */
+        get: operations["list_rated_api_v1_me_ratings_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -415,7 +415,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/me/ratings/{track_id}": {
+    "/api/v1/me/ratings/{kind}/{item_id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -423,11 +423,11 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Like a track, or say that it is not for you */
-        put: operations["rate_track_api_v1_me_ratings__track_id__put"];
+        /** Like a track or song, or say that it is not for you */
+        put: operations["rate_item_api_v1_me_ratings__kind___item_id__put"];
         post?: never;
         /** Take back a like or dislike */
-        delete: operations["remove_track_rating_api_v1_me_ratings__track_id__delete"];
+        delete: operations["remove_item_rating_api_v1_me_ratings__kind___item_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -529,7 +529,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** A playlist and its tracks */
+        /** A playlist and what is in it */
         get: operations["get_playlist_api_v1_playlists__playlist_id__get"];
         put?: never;
         post?: never;
@@ -541,7 +541,7 @@ export interface paths {
         patch: operations["change_playlist_api_v1_playlists__playlist_id__patch"];
         trace?: never;
     };
-    "/api/v1/playlists/{playlist_id}/tracks": {
+    "/api/v1/playlists/{playlist_id}/items": {
         parameters: {
             query?: never;
             header?: never;
@@ -550,15 +550,15 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Add tracks at the end */
-        post: operations["add_playlist_tracks_api_v1_playlists__playlist_id__tracks_post"];
+        /** Add tracks and songs at the end */
+        post: operations["add_playlist_items_api_v1_playlists__playlist_id__items_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/playlists/{playlist_id}/tracks/order": {
+    "/api/v1/playlists/{playlist_id}/items/order": {
         parameters: {
             query?: never;
             header?: never;
@@ -566,8 +566,8 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Put the tracks in a new order */
-        put: operations["order_playlist_tracks_api_v1_playlists__playlist_id__tracks_order_put"];
+        /** Put a playlist in a new order */
+        put: operations["order_playlist_items_api_v1_playlists__playlist_id__items_order_put"];
         post?: never;
         delete?: never;
         options?: never;
@@ -575,7 +575,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/playlists/{playlist_id}/tracks/{track_id}": {
+    "/api/v1/playlists/{playlist_id}/items/{kind}/{item_id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -585,8 +585,8 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Take a track out of a playlist */
-        delete: operations["remove_playlist_track_api_v1_playlists__playlist_id__tracks__track_id__delete"];
+        /** Take a track or song out of a playlist */
+        delete: operations["remove_playlist_item_api_v1_playlists__playlist_id__items__kind___item_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -875,16 +875,16 @@ export interface components {
          * @enum {string}
          */
         Activity: "working" | "studying" | "commuting" | "exercising" | "relaxing" | "socialising" | "other";
-        /** AddTracks */
-        AddTracks: {
-            /** Track Ids */
-            track_ids: string[];
+        /** AddItems */
+        AddItems: {
+            /** Items */
+            items: components["schemas"]["Item"][];
         };
-        /** AddedTracks */
-        AddedTracks: {
+        /** AddedItems */
+        AddedItems: {
             /**
              * Added
-             * @description Tracks that were in the playlist already do not count
+             * @description What was in the playlist already does not count
              */
             added: number;
         };
@@ -1305,6 +1305,8 @@ export interface components {
              * @description When it was saved, added, rated or changed
              */
             at: string;
+            /** @description A catalogue track or a song with a report */
+            kind: components["schemas"]["ItemKind"];
             /**
              * Title
              * @description Null if the track has left the catalogue
@@ -1321,6 +1323,8 @@ export interface components {
              * @description When it was saved, added, rated or changed
              */
             at: string;
+            /** @description A catalogue track or a song with a report */
+            kind: components["schemas"]["ItemKind"];
             /**
              * Title
              * @description Null if the track has left the catalogue
@@ -1338,7 +1342,9 @@ export interface components {
              * @description When it was saved, added, rated or changed
              */
             at: string;
-            rating: components["schemas"]["TrackRating"];
+            /** @description A catalogue track or a song with a report */
+            kind: components["schemas"]["ItemKind"];
+            rating: components["schemas"]["Rating"];
             /**
              * Title
              * @description Null if the track has left the catalogue
@@ -1436,6 +1442,31 @@ export interface components {
             /** Title */
             title: string;
         };
+        /**
+         * Item
+         * @description A catalogue track by its ID, or a song with a report by its MusicBrainz ID.
+         */
+        Item: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            kind: components["schemas"]["ItemKind"];
+        };
+        /**
+         * ItemKind
+         * @enum {string}
+         */
+        ItemKind: "track" | "song";
+        /** ItemOrder */
+        ItemOrder: {
+            /**
+             * Items
+             * @description Everything shown, in the new order
+             */
+            items: components["schemas"]["Item"][];
+        };
         /** Label */
         Label: {
             /** Name */
@@ -1449,6 +1480,36 @@ export interface components {
         LabelList: {
             /** Items */
             items: components["schemas"]["Label"][];
+        };
+        /**
+         * LibraryItem
+         * @description Either a track or a song.
+         */
+        LibraryItem: {
+            song: components["schemas"]["LibrarySong"] | null;
+            track: components["schemas"]["Track"] | null;
+        };
+        /** LibraryPage */
+        LibraryPage: {
+            /** Items */
+            items: components["schemas"]["LibraryItem"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
+        /**
+         * LibrarySong
+         * @description A song with a report. It plays on its report page, in YouTube's player.
+         */
+        LibrarySong: {
+            /** Artist */
+            artist: string;
+            /**
+             * Mbid
+             * Format: uuid
+             */
+            mbid: string;
+            /** Title */
+            title: string;
         };
         /** LicenseInfo */
         LicenseInfo: {
@@ -1490,7 +1551,9 @@ export interface components {
         };
         /**
          * Marks
-         * @description What the user has marked, so that every track in the app can show it.
+         * @description IDs of the tracks and songs the user has marked, so that the app can show it everywhere.
+         *
+         *     A song that MusicBrainz merged into another is listed under both IDs.
          */
         Marks: {
             /** Disliked */
@@ -1515,14 +1578,14 @@ export interface components {
         NewPlaylist: {
             /** Description */
             description?: string | null;
-            /** Name */
-            name: string;
             /**
-             * Track Ids
-             * @description The first tracks, in order
+             * Items
+             * @description The first tracks and songs, in order
              * @default []
              */
-            track_ids: string[];
+            items: components["schemas"]["Item"][];
+            /** Name */
+            name: string;
         };
         /** NoSongVideos */
         NoSongVideos: {
@@ -1614,6 +1677,10 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /** Item Count */
+            item_count: number;
+            /** Items */
+            items: components["schemas"]["LibraryItem"][];
             /**
              * Missing Count
              * @description Tracks of the playlist that have left the catalogue
@@ -1621,10 +1688,6 @@ export interface components {
             missing_count: number;
             /** Name */
             name: string;
-            /** Track Count */
-            track_count: number;
-            /** Tracks */
-            tracks: components["schemas"]["Track"][];
             /**
              * Updated At
              * Format: date-time
@@ -1663,19 +1726,24 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /** Item Count */
+            item_count: number;
             /** Name */
             name: string;
-            /** Track Count */
-            track_count: number;
             /**
              * Updated At
              * Format: date-time
              */
             updated_at: string;
         };
+        /**
+         * Rating
+         * @enum {string}
+         */
+        Rating: "like" | "dislike";
         /** RatingRequest */
         RatingRequest: {
-            rating: components["schemas"]["TrackRating"];
+            rating: components["schemas"]["Rating"];
         };
         /** ReadinessResponse */
         ReadinessResponse: {
@@ -1895,14 +1963,6 @@ export interface components {
             /** Title */
             title: string;
         };
-        /** TrackOrder */
-        TrackOrder: {
-            /**
-             * Track Ids
-             * @description Every track shown, in the new order
-             */
-            track_ids: string[];
-        };
         /** TrackPage */
         TrackPage: {
             /** Items */
@@ -1910,11 +1970,6 @@ export interface components {
             /** Next Cursor */
             next_cursor: string | null;
         };
-        /**
-         * TrackRating
-         * @enum {string}
-         */
-        TrackRating: "like" | "dislike";
         /** UnavailablePlayback */
         UnavailablePlayback: {
             /**
@@ -2857,7 +2912,7 @@ export interface operations {
             };
         };
     };
-    list_saved_tracks_api_v1_me_library_tracks_get: {
+    list_saved_api_v1_me_library_get: {
         parameters: {
             query?: {
                 limit?: number;
@@ -2876,7 +2931,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["TrackPage"];
+                    "application/json": components["schemas"]["LibraryPage"];
                 };
             };
             /** @description Not signed in (problem details) */
@@ -2904,12 +2959,13 @@ export interface operations {
             };
         };
     };
-    save_track_api_v1_me_library_tracks__track_id__put: {
+    save_item_api_v1_me_library__kind___item_id__put: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                track_id: string;
+                kind: components["schemas"]["ItemKind"];
+                item_id: string;
             };
             cookie?: never;
         };
@@ -2954,12 +3010,13 @@ export interface operations {
             };
         };
     };
-    unsave_track_api_v1_me_library_tracks__track_id__delete: {
+    unsave_item_api_v1_me_library__kind___item_id__delete: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                track_id: string;
+                kind: components["schemas"]["ItemKind"];
+                item_id: string;
             };
             cookie?: never;
         };
@@ -3078,10 +3135,10 @@ export interface operations {
             };
         };
     };
-    list_rated_tracks_api_v1_me_ratings_get: {
+    list_rated_api_v1_me_ratings_get: {
         parameters: {
             query: {
-                rating: components["schemas"]["TrackRating"];
+                rating: components["schemas"]["Rating"];
                 limit?: number;
                 /** @description From `next_cursor` */
                 cursor?: string | null;
@@ -3098,7 +3155,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["TrackPage"];
+                    "application/json": components["schemas"]["LibraryPage"];
                 };
             };
             /** @description Not signed in (problem details) */
@@ -3126,12 +3183,13 @@ export interface operations {
             };
         };
     };
-    rate_track_api_v1_me_ratings__track_id__put: {
+    rate_item_api_v1_me_ratings__kind___item_id__put: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                track_id: string;
+                kind: components["schemas"]["ItemKind"];
+                item_id: string;
             };
             cookie?: never;
         };
@@ -3180,12 +3238,13 @@ export interface operations {
             };
         };
     };
-    remove_track_rating_api_v1_me_ratings__track_id__delete: {
+    remove_item_rating_api_v1_me_ratings__kind___item_id__delete: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                track_id: string;
+                kind: components["schemas"]["ItemKind"];
+                item_id: string;
             };
             cookie?: never;
         };
@@ -3790,7 +3849,7 @@ export interface operations {
             };
         };
     };
-    add_playlist_tracks_api_v1_playlists__playlist_id__tracks_post: {
+    add_playlist_items_api_v1_playlists__playlist_id__items_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -3801,7 +3860,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["AddTracks"];
+                "application/json": components["schemas"]["AddItems"];
             };
         };
         responses: {
@@ -3811,7 +3870,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["AddedTracks"];
+                    "application/json": components["schemas"]["AddedItems"];
                 };
             };
             /** @description Not signed in (problem details) */
@@ -3853,7 +3912,7 @@ export interface operations {
             };
         };
     };
-    order_playlist_tracks_api_v1_playlists__playlist_id__tracks_order_put: {
+    order_playlist_items_api_v1_playlists__playlist_id__items_order_put: {
         parameters: {
             query?: never;
             header?: never;
@@ -3864,7 +3923,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["TrackOrder"];
+                "application/json": components["schemas"]["ItemOrder"];
             };
         };
         responses: {
@@ -3914,13 +3973,14 @@ export interface operations {
             };
         };
     };
-    remove_playlist_track_api_v1_playlists__playlist_id__tracks__track_id__delete: {
+    remove_playlist_item_api_v1_playlists__playlist_id__items__kind___item_id__delete: {
         parameters: {
             query?: never;
             header?: never;
             path: {
                 playlist_id: string;
-                track_id: string;
+                kind: components["schemas"]["ItemKind"];
+                item_id: string;
             };
             cookie?: never;
         };

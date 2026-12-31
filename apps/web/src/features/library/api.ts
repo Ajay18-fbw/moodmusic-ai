@@ -1,20 +1,23 @@
-import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type QueryClient, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect } from "react";
 
 import {
-  type AddedTracks,
+  type AddedItems,
   apiGet,
   apiPatch,
   apiPost,
   apiSend,
+  type LibraryItem,
+  type LibraryPage,
   type Marks,
   type NewPlaylist,
   type Playlist,
   type PlaylistChange,
   type PlaylistList,
   type PlaylistSummary,
-  type Track,
 } from "../../api/client";
 import { useSession } from "../account/session";
+import { type Keepable, itemPath, itemRef, libraryItem } from "./item";
 
 const MARKS = ["marks"];
 const PLAYLISTS = ["playlists"];
@@ -31,11 +34,26 @@ function reloadAfterLast(queryClient: QueryClient, key: readonly string[]) {
 // ------------------------------------------------------------------ marks
 export type Mark = keyof Marks;
 
-export const MARKED_PATHS: Record<Mark, { path: string; params: Record<string, string> }> = {
-  saved: { path: "/me/library/tracks", params: {} },
-  liked: { path: "/me/ratings", params: { rating: "like" } },
-  disliked: { path: "/me/ratings", params: { rating: "dislike" } },
+const KEPT = ["kept"];
+const PAGE_SIZE = 25;
+const KEPT_PATHS: Record<Mark, string> = {
+  saved: "/me/library?",
+  liked: "/me/ratings?rating=like&",
+  disliked: "/me/ratings?rating=dislike&",
 };
+
+/** The tracks and songs with this mark, the latest first. */
+export function useKept(mark: Mark) {
+  return useInfiniteQuery({
+    queryKey: [...KEPT, mark],
+    queryFn: ({ pageParam, signal }) => {
+      const cursor = pageParam === null ? "" : `&cursor=${pageParam}`;
+      return apiGet<LibraryPage>(`${KEPT_PATHS[mark]}limit=${PAGE_SIZE}${cursor}`, { signal });
+    },
+    initialPageParam: null as string | null,
+    getNextPageParam: (page) => page.next_cursor,
+  });
+}
 
 export function useMarks() {
   const isSignedIn = useSession().status === "signed-in";
@@ -55,31 +73,29 @@ interface MarkChange {
 function withChange(marks: Marks, id: string, { mark, on }: MarkChange): Marks {
   const without = (ids: string[]) => ids.filter((other) => other !== id);
   const changed = { ...marks, [mark]: on ? [id, ...without(marks[mark])] : without(marks[mark]) };
-  // A track is liked or not for you, never both.
+  // Something is liked or not for you, never both.
   if (on && mark === "liked") changed.disliked = without(marks.disliked);
   if (on && mark === "disliked") changed.liked = without(marks.liked);
   return changed;
 }
 
 /** Shows the change at once, and takes it back if the server refuses it. */
-export function useMarkTrack(id: string) {
+export function useMarkItem(item: Keepable) {
   const queryClient = useQueryClient();
   return useMutation({
     ...inOrder(MARKS),
     mutationFn: ({ mark, on }: MarkChange) => {
-      const path = `${mark === "saved" ? "/me/library/tracks" : "/me/ratings"}/${id}`;
+      const path = `${mark === "saved" ? "/me/library" : "/me/ratings"}/${itemPath(item)}`;
       if (!on) return apiSend("DELETE", path);
       return apiSend("PUT", path, mark === "saved" ? undefined : { rating: mark === "liked" ? "like" : "dislike" });
     },
     onMutate: async (change) => {
       await queryClient.cancelQueries({ queryKey: MARKS });
-      queryClient.setQueryData<Marks>(MARKS, (marks) => marks && withChange(marks, id, change));
+      queryClient.setQueryData<Marks>(MARKS, (marks) => marks && withChange(marks, item.id, change));
     },
     onSettled: async () => {
       // The open list keeps its rows, so that a slip can be undone there. The next visit reloads it.
-      for (const { path } of Object.values(MARKED_PATHS)) {
-        void queryClient.invalidateQueries({ queryKey: ["tracks", path], refetchType: "none" });
-      }
+      void queryClient.invalidateQueries({ queryKey: KEPT, refetchType: "none" });
       await reloadAfterLast(queryClient, MARKS);
     },
   });
@@ -113,8 +129,8 @@ export const useCreatePlaylist = () =>
   usePlaylistMutation((body: NewPlaylist) => apiPost<PlaylistSummary>("/playlists", body));
 
 export const useAddToPlaylist = () =>
-  usePlaylistMutation(({ playlistId, trackId }: { playlistId: string; trackId: string }) =>
-    apiPost<AddedTracks>(`/playlists/${playlistId}/tracks`, { track_ids: [trackId] }),
+  usePlaylistMutation(({ playlistId, item }: { playlistId: string; item: Keepable }) =>
+    apiPost<AddedItems>(`/playlists/${playlistId}/items`, { items: [itemRef(item)] }),
   );
 
 export const useChangePlaylist = (id: string) =>
@@ -130,16 +146,25 @@ export function useDeletePlaylist(id: string) {
   });
 }
 
+/** A deleted playlist must not come back from memory, once it is off the page. */
+export function useForgetPlaylistOnLeave(id: string, isDeleted: boolean) {
+  const queryClient = useQueryClient();
+  useEffect(() => {
+    if (!isDeleted) return undefined;
+    return () => queryClient.removeQueries({ queryKey: [...PLAYLISTS, id] });
+  }, [id, isDeleted, queryClient]);
+}
+
 /** Both changes show the new list at once. If the server refuses, the real one is loaded. */
-function useTrackListMutation<Input extends { tracks: Track[] }>(id: string, send: (input: Input) => Promise<void>) {
+function useItemListMutation<Input extends { items: LibraryItem[] }>(id: string, send: (input: Input) => Promise<void>) {
   const queryClient = useQueryClient();
   return useMutation({
     ...inOrder(PLAYLISTS),
     mutationFn: send,
-    onMutate: async ({ tracks }) => {
+    onMutate: async ({ items }) => {
       await queryClient.cancelQueries({ queryKey: PLAYLISTS });
       queryClient.setQueryData<Playlist>([...PLAYLISTS, id], (playlist) =>
-        playlist && { ...playlist, tracks, track_count: tracks.length + playlist.missing_count },
+        playlist && { ...playlist, items, item_count: items.length + playlist.missing_count },
       );
     },
     onSettled: () => reloadAfterLast(queryClient, PLAYLISTS),
@@ -147,11 +172,13 @@ function useTrackListMutation<Input extends { tracks: Track[] }>(id: string, sen
 }
 
 export const useSortPlaylist = (id: string) =>
-  useTrackListMutation(id, ({ tracks }: { tracks: Track[] }) =>
-    apiSend("PUT", `/playlists/${id}/tracks/order`, { track_ids: tracks.map((track) => track.id) }),
+  useItemListMutation(id, ({ items }: { items: LibraryItem[] }) =>
+    apiSend("PUT", `/playlists/${id}/items/order`, {
+      items: items.map(libraryItem).filter((item) => item !== null).map(itemRef),
+    }),
   );
 
 export const useRemoveFromPlaylist = (id: string) =>
-  useTrackListMutation(id, ({ trackId }: { trackId: string; tracks: Track[] }) =>
-    apiSend("DELETE", `/playlists/${id}/tracks/${trackId}`),
+  useItemListMutation(id, ({ item }: { item: Keepable; items: LibraryItem[] }) =>
+    apiSend("DELETE", `/playlists/${id}/items/${itemPath(item)}`),
   );
