@@ -3,6 +3,7 @@ import { type RouteObject, useRoutes } from "react-router";
 import { SignInPage } from "../features/account/SignInPage";
 import { SignUpPage } from "../features/account/SignUpPage";
 import { WelcomePage } from "../features/account/WelcomePage";
+import { HistoryPage } from "../features/history/HistoryPage";
 import { AlbumPage } from "../features/music/AlbumPage";
 import { ArtistPage } from "../features/music/ArtistPage";
 import { MusicPage } from "../features/music/MusicPage";
@@ -16,7 +17,7 @@ import { PlannedPage } from "../routes/PlannedPage";
 import { SettingsPage } from "../routes/SettingsPage";
 import { AppShell } from "./AppShell";
 
-const planned = ["/check-in", "/for-you", "/library", "/insights", "/history"] as const;
+const planned = ["/check-in", "/for-you", "/library", "/insights"] as const;
 
 export const routes: RouteObject[] = [
   {
@@ -34,6 +35,7 @@ export const routes: RouteObject[] = [
       ...planned.map((path) => ({ path: path.slice(1), element: <PlannedPage path={path} /> })),
       { path: "sign-in", element: <SignInPage /> },
       { path: "sign-up", element: <SignUpPage /> },
+      { path: "history", element: <HistoryPage /> },
       { path: "welcome", element: <WelcomePage /> },
       { path: "settings", element: <SettingsPage /> },
       { path: "*", element: <NotFoundPage /> },

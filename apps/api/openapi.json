@@ -18,6 +18,13 @@
             "title": "Exported At",
             "type": "string"
           },
+          "plays": {
+            "items": {
+              "$ref": "#/components/schemas/ExportedPlay"
+            },
+            "title": "Plays",
+            "type": "array"
+          },
           "privacy_requests": {
             "items": {
               "$ref": "#/components/schemas/ExportedPrivacyRequest"
@@ -62,6 +69,7 @@
           "sign_ins",
           "consents",
           "song_mood_ratings",
+          "plays",
           "privacy_requests",
           "security_events"
         ],
@@ -332,6 +340,16 @@
         "title": "DeletionResponse",
         "type": "object"
       },
+      "EndReason": {
+        "enum": [
+          "completed",
+          "skipped",
+          "stopped",
+          "error"
+        ],
+        "title": "EndReason",
+        "type": "string"
+      },
       "ExportedConsent": {
         "additionalProperties": false,
         "properties": {
@@ -360,6 +378,88 @@
           "decided_at"
         ],
         "title": "ExportedConsent",
+        "type": "object"
+      },
+      "ExportedPlay": {
+        "additionalProperties": false,
+        "properties": {
+          "artist": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Artist"
+          },
+          "end_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Reason"
+          },
+          "ended_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ended At"
+          },
+          "ms_played": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ms Played"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "started_at": {
+            "format": "date-time",
+            "title": "Started At",
+            "type": "string"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null if the track has left the catalogue",
+            "title": "Title"
+          }
+        },
+        "required": [
+          "title",
+          "artist",
+          "source",
+          "started_at",
+          "ended_at",
+          "ms_played",
+          "end_reason"
+        ],
+        "title": "ExportedPlay",
         "type": "object"
       },
       "ExportedPrivacyRequest": {
@@ -681,6 +781,130 @@
         "title": "HealthResponse",
         "type": "object"
       },
+      "HistoryEntry": {
+        "properties": {
+          "completed": {
+            "description": "At least 80 % was heard",
+            "title": "Completed",
+            "type": "boolean"
+          },
+          "end_reason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EndReason"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "ms_played": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null for songs played on YouTube",
+            "title": "Ms Played"
+          },
+          "song": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HistorySong"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "started_at": {
+            "format": "date-time",
+            "title": "Started At",
+            "type": "string"
+          },
+          "track": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Track"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null if it has left the catalogue"
+          }
+        },
+        "required": [
+          "id",
+          "started_at",
+          "ms_played",
+          "end_reason",
+          "completed",
+          "track",
+          "song"
+        ],
+        "title": "HistoryEntry",
+        "type": "object"
+      },
+      "HistoryResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/HistoryEntry"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "title": "HistoryResponse",
+        "type": "object"
+      },
+      "HistorySong": {
+        "properties": {
+          "artist": {
+            "title": "Artist",
+            "type": "string"
+          },
+          "mbid": {
+            "format": "uuid",
+            "title": "Mbid",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "mbid",
+          "title",
+          "artist"
+        ],
+        "title": "HistorySong",
+        "type": "object"
+      },
       "Label": {
         "properties": {
           "name": {
@@ -941,6 +1165,93 @@
           "consents"
         ],
         "title": "OnboardingRequest",
+        "type": "object"
+      },
+      "Outcome": {
+        "enum": [
+          "completed",
+          "skipped"
+        ],
+        "title": "Outcome",
+        "type": "string"
+      },
+      "PlayReport": {
+        "additionalProperties": false,
+        "properties": {
+          "end_reason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EndReason"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Leave out while the track is still playing"
+          },
+          "ms_played": {
+            "description": "Heard so far, without the parts jumped over",
+            "maximum": 86400000.0,
+            "minimum": 0.0,
+            "title": "Ms Played",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "ms_played"
+        ],
+        "title": "PlayReport",
+        "type": "object"
+      },
+      "PlayRequest": {
+        "additionalProperties": false,
+        "description": "Either a catalogue track, or a report song that plays in YouTube's player.",
+        "properties": {
+          "song_mbid": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Song Mbid"
+          },
+          "track_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Track Id"
+          }
+        },
+        "title": "PlayRequest",
+        "type": "object"
+      },
+      "PlayResponse": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "started_at": {
+            "format": "date-time",
+            "title": "Started At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "started_at"
+        ],
+        "title": "PlayResponse",
         "type": "object"
       },
       "ReadinessResponse": {
@@ -2671,6 +2982,198 @@
         ]
       }
     },
+    "/api/v1/me/history": {
+      "delete": {
+        "operationId": "delete_history_api_v1_me_history_delete",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Not signed in (problem details)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Delete all entries for good",
+        "tags": [
+          "history"
+        ]
+      },
+      "get": {
+        "operationId": "list_history_api_v1_me_history_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "From"
+            }
+          },
+          {
+            "description": "Not included",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Not included",
+              "title": "To"
+            }
+          },
+          {
+            "in": "query",
+            "name": "filter",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/Outcome"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Filter"
+            }
+          },
+          {
+            "description": "From `next_cursor`",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^[1-9]\\d{0,17}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "From `next_cursor`",
+              "title": "Cursor"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoryResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Not signed in (problem details)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "What the user played, newest first",
+        "tags": [
+          "history"
+        ]
+      }
+    },
+    "/api/v1/me/history/{play_id}": {
+      "delete": {
+        "operationId": "delete_history_entry_api_v1_me_history__play_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "play_id",
+            "required": true,
+            "schema": {
+              "exclusiveMaximum": 9223372036854775808,
+              "minimum": 1,
+              "title": "Play Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Not signed in (problem details)"
+          },
+          "404": {
+            "description": "Not there, or not yours (problem details)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Delete one entry for good",
+        "tags": [
+          "history"
+        ]
+      }
+    },
     "/api/v1/me/onboarding": {
       "post": {
         "operationId": "finish_onboarding_api_v1_me_onboarding_post",
@@ -2720,6 +3223,122 @@
         "summary": "Save the answers of the welcome screen",
         "tags": [
           "me"
+        ]
+      }
+    },
+    "/api/v1/plays": {
+      "post": {
+        "operationId": "start_play_api_v1_plays_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlayRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlayResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Not signed in (problem details)"
+          },
+          "404": {
+            "description": "Not there, or not yours (problem details)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "description": "Too many requests (problem details, with `Retry-After`)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Remember that a track or song started",
+        "tags": [
+          "history"
+        ]
+      }
+    },
+    "/api/v1/plays/{play_id}": {
+      "patch": {
+        "operationId": "report_play_api_v1_plays__play_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "play_id",
+            "required": true,
+            "schema": {
+              "exclusiveMaximum": 9223372036854775808,
+              "minimum": 1,
+              "title": "Play Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlayReport"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Not signed in (problem details)"
+          },
+          "404": {
+            "description": "Not there, or not yours (problem details)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "description": "Too many requests (problem details, with `Retry-After`)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Say how much of a track was heard, and how it ended",
+        "tags": [
+          "history"
         ]
       }
     },

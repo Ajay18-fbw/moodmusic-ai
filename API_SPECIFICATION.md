@@ -348,19 +348,28 @@ The other shape is `{"kind": "unavailable", "reason": "source_removed" | "provid
 - **`source_removed`:** the provider no longer offers the track. The API also marks the source `unavailable`, so the track leaves search and browse. The client moves on to the next track after 3 seconds.
 - **`provider_down` and `not_configured`** would hit the next track as well, so the client stops and says why.
 
-### 5.4 Play logging
+### 5.4 Play logging and history
 
 ```json
-// POST /api/v1/plays
-{ "track_id": "0193a0c4-…", "recommendation_item_id": 88123, "source_provider": "jamendo" }
-// 201
-{ "id": 551203, "session_id": "0193f2aa-…", "started_at": "2026-12-20T18:10:02Z" }
+// POST /api/v1/plays   body: { "track_id": "0193a0c4-…" }  or  { "song_mbid": "…" }   → 201
+{ "id": 551203, "started_at": "2026-12-20T18:10:02Z" }
 
-// PATCH /api/v1/plays/551203
+// PATCH /api/v1/plays/551203   → 204
 { "ms_played": 12000, "end_reason": "skipped" }
-// 200
-{ "id": 551203, "end_reason": "skipped", "skipped_early": true, "completed": false }
+
+// GET /api/v1/me/history?from=2026-12-20T00:00:00Z&to=…&filter=completed&cursor=…&limit=50
+{ "items": [{ "id": 551203, "started_at": "…", "ms_played": 12000, "end_reason": "skipped",
+              "completed": false, "track": { …Track… }, "song": null }],
+  "next_cursor": "551150" }
 ```
+
+- **The server** looks up the provider and the length. The client cannot set them.
+- **`ms_played`** is what was heard, without the parts jumped over. It never goes down, so late or repeated reports do no harm. The web app reports every 30 seconds, at the end, and when the page closes.
+- **`end_reason`:** `completed` (reached the end), `skipped` (another track was started), `stopped` (page closed), `error`. Null while playing, or if the end was never reported.
+- **`completed`** means that at least 80% was heard, however it ended. `filter=skipped` leaves those out.
+- **Songs on YouTube** have a start time only, because we do not measure anything in YouTube's player.
+- **`track` is null** if it has left the catalogue.
+- `from` and `to` need a time zone; `to` is not included. The recommendation a play came from is added with recommendations (M5).
 
 ### 5.5 Mood check-in
 
@@ -515,6 +524,7 @@ With too little data: `"trends_available": false`, and a card with `"code": "nee
                  "expires_at": "…", "ended_at": null, "end_reason": null }],
   "song_mood_ratings": [{ "song_mbid": "…", "title": "…", "artist": "…", "mood": "calm",
                           "rated_at": "…", "changed_at": "…" }],
+  "plays": [{ "title": "…", "artist": "…", "source": "jamendo", "started_at": "…", "ms_played": 12000, … }],
   "privacy_requests": [], "security_events": [{ "action": "login_success", "happened_at": "…" }] }
 
 // DELETE /api/v1/me   body: { "password": "…" }   → 202, clears the cookie
@@ -613,7 +623,7 @@ At most 5 videos, all open to embedding. A matching title and length come first,
 
 ## 6. Rate limits
 
-These are in-process for the MVP's single instance and become Redis-backed when scaled. A 429 carries `Retry-After`; `RateLimit-*` headers (IETF draft) are not sent yet. **Built so far:** login, register, refresh, song mood ratings, export, consent changes and the password check of `DELETE /me`. Behind a reverse proxy, run uvicorn with `--proxy-headers` and `--forwarded-allow-ips`, or all users share one IP.
+These are in-process for the MVP's single instance and become Redis-backed when scaled. A 429 carries `Retry-After`; `RateLimit-*` headers (IETF draft) are not sent yet. **Built so far:** login, register, refresh, song mood ratings, plays, export, consent changes and the password check of `DELETE /me`. Behind a reverse proxy, run uvicorn with `--proxy-headers` and `--forwarded-allow-ips`, or all users share one IP.
 
 | Scope | Limit |
 |---|---|

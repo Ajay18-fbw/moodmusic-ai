@@ -294,6 +294,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What the user played, newest first */
+        get: operations["list_history_api_v1_me_history_get"];
+        put?: never;
+        post?: never;
+        /** Delete all entries for good */
+        delete: operations["delete_history_api_v1_me_history_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/history/{play_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete one entry for good */
+        delete: operations["delete_history_entry_api_v1_me_history__play_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me/onboarding": {
         parameters: {
             query?: never;
@@ -309,6 +344,40 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plays": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Remember that a track or song started */
+        post: operations["start_play_api_v1_plays_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plays/{play_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Say how much of a track was heard, and how it ended */
+        patch: operations["report_play_api_v1_plays__play_id__patch"];
         trace?: never;
     };
     "/api/v1/readyz": {
@@ -521,6 +590,8 @@ export interface components {
              * Format: date-time
              */
             exported_at: string;
+            /** Plays */
+            plays: components["schemas"]["ExportedPlay"][];
             /** Privacy Requests */
             privacy_requests: components["schemas"]["ExportedPrivacyRequest"][];
             profile: components["schemas"]["ExportedProfile"];
@@ -654,6 +725,11 @@ export interface components {
              */
             status: "pending_deletion";
         };
+        /**
+         * EndReason
+         * @enum {string}
+         */
+        EndReason: "completed" | "skipped" | "stopped" | "error";
         /** ExportedConsent */
         ExportedConsent: {
             /**
@@ -667,6 +743,29 @@ export interface components {
             policy_version: string;
             /** Purpose */
             purpose: string;
+        };
+        /** ExportedPlay */
+        ExportedPlay: {
+            /** Artist */
+            artist: string | null;
+            /** End Reason */
+            end_reason: string | null;
+            /** Ended At */
+            ended_at: string | null;
+            /** Ms Played */
+            ms_played: number | null;
+            /** Source */
+            source: string;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /**
+             * Title
+             * @description Null if the track has left the catalogue
+             */
+            title: string | null;
         };
         /** ExportedPrivacyRequest */
         ExportedPrivacyRequest: {
@@ -808,6 +907,49 @@ export interface components {
              */
             status: "ok";
         };
+        /** HistoryEntry */
+        HistoryEntry: {
+            /**
+             * Completed
+             * @description At least 80 % was heard
+             */
+            completed: boolean;
+            end_reason: components["schemas"]["EndReason"] | null;
+            /** Id */
+            id: number;
+            /**
+             * Ms Played
+             * @description Null for songs played on YouTube
+             */
+            ms_played: number | null;
+            song: components["schemas"]["HistorySong"] | null;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /** @description Null if it has left the catalogue */
+            track: components["schemas"]["Track"] | null;
+        };
+        /** HistoryResponse */
+        HistoryResponse: {
+            /** Items */
+            items: components["schemas"]["HistoryEntry"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
+        /** HistorySong */
+        HistorySong: {
+            /** Artist */
+            artist: string;
+            /**
+             * Mbid
+             * Format: uuid
+             */
+            mbid: string;
+            /** Title */
+            title: string;
+        };
         /** Label */
         Label: {
             /** Name */
@@ -906,6 +1048,41 @@ export interface components {
         /** OnboardingRequest */
         OnboardingRequest: {
             consents: components["schemas"]["ConsentChoices"];
+        };
+        /**
+         * Outcome
+         * @enum {string}
+         */
+        Outcome: "completed" | "skipped";
+        /** PlayReport */
+        PlayReport: {
+            /** @description Leave out while the track is still playing */
+            end_reason?: components["schemas"]["EndReason"] | null;
+            /**
+             * Ms Played
+             * @description Heard so far, without the parts jumped over
+             */
+            ms_played: number;
+        };
+        /**
+         * PlayRequest
+         * @description Either a catalogue track, or a report song that plays in YouTube's player.
+         */
+        PlayRequest: {
+            /** Song Mbid */
+            song_mbid?: string | null;
+            /** Track Id */
+            track_id?: string | null;
+        };
+        /** PlayResponse */
+        PlayResponse: {
+            /** Id */
+            id: number;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
         };
         /** ReadinessResponse */
         ReadinessResponse: {
@@ -1962,6 +2139,118 @@ export interface operations {
             };
         };
     };
+    list_history_api_v1_me_history_get: {
+        parameters: {
+            query?: {
+                from?: string | null;
+                /** @description Not included */
+                to?: string | null;
+                filter?: components["schemas"]["Outcome"] | null;
+                /** @description From `next_cursor` */
+                cursor?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HistoryResponse"];
+                };
+            };
+            /** @description Not signed in (problem details) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_history_api_v1_me_history_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not signed in (problem details) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    delete_history_entry_api_v1_me_history__play_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                play_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not signed in (problem details) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not there, or not yours (problem details) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     finish_onboarding_api_v1_me_onboarding_post: {
         parameters: {
             query?: never;
@@ -2001,6 +2290,114 @@ export interface operations {
                 };
             };
             /** @description Too many attempts (problem details, with `Retry-After`) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    start_play_api_v1_plays_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlayRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlayResponse"];
+                };
+            };
+            /** @description Not signed in (problem details) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not there, or not yours (problem details) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Too many requests (problem details, with `Retry-After`) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    report_play_api_v1_plays__play_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                play_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlayReport"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not signed in (problem details) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not there, or not yours (problem details) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Too many requests (problem details, with `Retry-After`) */
             429: {
                 headers: {
                     [name: string]: unknown;

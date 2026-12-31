@@ -65,6 +65,16 @@ class ExportedSongMoodRating(_Exported):
     changed_at: datetime
 
 
+class ExportedPlay(_Exported):
+    title: Annotated[str | None, Field(description="Null if the track has left the catalogue")]
+    artist: str | None
+    source: str
+    started_at: datetime
+    ended_at: datetime | None
+    ms_played: int | None
+    end_reason: str | None
+
+
 class ExportedPrivacyRequest(_Exported):
     type: str
     status: str
@@ -89,5 +99,6 @@ class AccountExport(_Exported):
         list[ExportedConsent], Field(description="Every answer ever given, oldest first")
     ]
     song_mood_ratings: list[ExportedSongMoodRating]
+    plays: list[ExportedPlay]
     privacy_requests: list[ExportedPrivacyRequest]
     security_events: list[ExportedSecurityEvent]

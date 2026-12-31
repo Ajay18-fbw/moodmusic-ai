@@ -543,6 +543,145 @@ def test_choices_need_an_open_account_and_a_known_purpose(connect: Connect) -> N
     assert browser.get("/api/v1/me/consents", headers=who).status_code == 401
 
 
+# ------------------------------------------------------------------ listening history
+TRACK = "22222222-2222-4222-8222-222222222222"
+ARTIST = "33333333-3333-4333-8333-333333333333"
+HISTORY = "/api/v1/me/history"
+
+
+@pytest.fixture
+def track(database: str) -> str:
+    execute(database, "TRUNCATE catalog.tracks, catalog.artists CASCADE")
+    for sql in (
+        f"INSERT INTO catalog.artists (id, name) VALUES ('{ARTIST}', 'Lumen Fields')",
+        "INSERT INTO catalog.tracks (id, title, duration_ms) "
+        f"VALUES ('{TRACK}', 'Slow Harbour', 200000)",
+        f"INSERT INTO catalog.track_artists (track_id, artist_id) VALUES ('{TRACK}', '{ARTIST}')",
+        "INSERT INTO catalog.track_sources (id, track_id, provider, kind, external_ref, "
+        "license_code, license_url, attribution_text, source_page_url, commercial_use_allowed, "
+        f"analysis_allowed) VALUES ('{TRACK}', '{TRACK}', 'jamendo', 'stream', '1', "
+        "(SELECT code FROM catalog.licenses LIMIT 1), 'https://creativecommons.org/licenses/by/4.0/', "
+        "'credit', 'https://www.jamendo.com/track/1', true, false)",
+    ):
+        execute(database, sql)
+    return TRACK
+
+
+def start(browser: TestClient, who: dict[str, str], **what: str) -> httpx.Response:
+    return browser.post("/api/v1/plays", json=what, headers=who)
+
+
+def report(browser: TestClient, who: dict[str, str], play: int, ms: int, end: Any = None) -> int:
+    body = {"ms_played": ms} | ({"end_reason": end} if end else {})
+    return browser.patch(f"/api/v1/plays/{play}", json=body, headers=who).status_code
+
+
+def history(browser: TestClient, who: dict[str, str], **params: Any) -> Any:
+    response = browser.get(HISTORY, params=params, headers=who)
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+@pytest.mark.db
+def test_history_shows_tracks_and_songs_newest_first(
+    connect: Connect, database: str, track: str
+) -> None:
+    browser = connect()
+    who = bearer(register(browser))
+    first = start(browser, who, track_id=track)
+    assert first.status_code == 201
+    play = first.json()["id"]
+    assert report(browser, who, play, 30_000) == 204
+    assert report(browser, who, play, 170_000, "skipped") == 204
+    assert report(browser, who, play, 60_000) == 204  # a late report changes nothing
+    song = start(browser, who, song_mbid=SONG).json()["id"]
+    assert report(browser, who, song, 1000) == 404  # YouTube does not say how much was heard
+
+    newest, oldest = history(browser, who)["items"]
+    assert newest["song"] == {"mbid": SONG, "title": "Song", "artist": "Singer"}
+    assert (newest["track"], newest["ms_played"], newest["completed"]) == (None, None, False)
+    assert oldest["track"]["title"] == "Slow Harbour"
+    assert oldest["track"]["attribution"]["provider"] == "Jamendo"
+    # Heard for more than 80 %, so it counts as finished although the user moved on.
+    assert (oldest["ms_played"], oldest["end_reason"], oldest["completed"]) == (
+        170_000,
+        "skipped",
+        True,
+    )
+    # The track leaves the catalogue, but the entry stays until its row is really gone.
+    execute(database, "UPDATE catalog.tracks SET status = 'removed'")
+    assert history(browser, who)["items"][1]["track"] is None
+    execute(database, "DELETE FROM catalog.tracks")
+    assert len(history(browser, who)["items"]) == 1
+
+
+@pytest.mark.db
+def test_history_filters_and_pages(connect: Connect, database: str, track: str) -> None:
+    browser = connect()
+    who = bearer(register(browser))
+    plays = [start(browser, who, track_id=track).json()["id"] for _ in range(5)]
+    report(browser, who, plays[0], 200_000, "completed")
+    report(browser, who, plays[1], 5_000, "skipped")
+    execute(
+        database,
+        f"UPDATE activity.plays SET started_at = '2026-01-02T10:00Z' WHERE id = {plays[0]}",
+    )
+
+    def ids(**params: Any) -> list[int]:
+        return [item["id"] for item in history(browser, who, **params)["items"]]
+
+    assert ids(filter="completed") == [plays[0]]
+    assert ids(filter="skipped") == [plays[1]]
+    day = {"from": "2026-01-02T00:00:00+05:30", "to": "2026-01-03T00:00:00+05:30"}
+    assert ids(**day) == [plays[0]]
+    assert ids(**{"from": day["to"]}) == plays[:0:-1]
+
+    page = history(browser, who, limit=2)
+    seen = [item["id"] for item in page["items"]]
+    browser.delete(f"{HISTORY}/{seen[-1]}", headers=who)  # deleting does not upset the paging
+    while page["next_cursor"]:
+        page = history(browser, who, limit=2, cursor=page["next_cursor"])
+        seen += [item["id"] for item in page["items"]]
+    assert seen == plays[::-1]
+    for bad in ({"cursor": "x"}, {"from": "2026-01-02"}, {"filter": "loud"}, {"limit": 0}):
+        assert browser.get(HISTORY, params=bad, headers=who).status_code == 422
+
+
+@pytest.mark.db
+def test_only_the_owner_sees_changes_and_deletes_plays(connect: Connect, track: str) -> None:
+    owner, thief = connect(), connect()
+    who = bearer(register(owner))
+    other = bearer(register(thief, "other@example.com"))
+    first, second = (start(owner, who, track_id=track).json()["id"] for _ in range(2))
+    kept = start(thief, other, track_id=track).json()["id"]
+
+    assert report(thief, other, first, 100) == 404
+    assert thief.delete(f"{HISTORY}/{first}", headers=other).status_code == 404
+    assert [item["id"] for item in history(thief, other)["items"]] == [kept]
+    assert [item["id"] for item in history(owner, who)["items"]] == [second, first]
+
+    assert owner.delete(f"{HISTORY}/{first}", headers=who).status_code == 204
+    assert owner.delete(f"{HISTORY}/{first}", headers=who).status_code == 404
+    assert owner.delete(HISTORY, headers=who).status_code == 204
+    assert history(owner, who)["items"] == []
+    assert len(history(thief, other)["items"]) == 1
+    for method, path in (("GET", HISTORY), ("DELETE", HISTORY), ("POST", "/api/v1/plays")):
+        assert owner.request(method, path, json={"track_id": track}).status_code == 401
+
+
+@pytest.mark.db
+def test_plays_name_one_known_track_or_song(connect: Connect, track: str) -> None:
+    browser = connect()
+    who = bearer(register(browser))
+    assert start(browser, who).status_code == 422
+    assert start(browser, who, track_id=track, song_mbid=SONG).status_code == 422
+    assert start(browser, who, track_id=UNKNOWN_SONG).status_code == 404
+    assert start(browser, who, song_mbid=UNKNOWN_SONG).status_code == 404
+    play = start(browser, who, track_id=track).json()["id"]
+    assert report(browser, who, play, -1) == 422
+    assert report(browser, who, play, 1, "bored") == 422
+
+
 # ------------------------------------------------------------------ deletion and export
 CANCEL = "/api/v1/auth/deletion/cancel"
 
@@ -631,6 +770,7 @@ def test_purge_leaves_no_trace_of_the_user(connect: Connect, database: str) -> N
     who, user_id = bearer(session), session.json()["user"]["id"]
     rate(browser, who, "calm")
     choose(browser, who, "mood_tracking", True)
+    start(browser, who, song_mbid=SONG)
     kept = bearer(register(other, "other@example.com"))
     rate(other, kept, "sad")
     delete_account(browser, who)
@@ -681,12 +821,15 @@ EXPORTED = {
     "identity.auth_sessions": "sign_ins",
     "activity.song_mood_ratings": "song_mood_ratings",
     "identity.consents": "consents",
+    "activity.plays": "plays",
     "ops.data_requests": "privacy_requests",
 }
 
 
 @pytest.mark.db
-def test_export_contains_everything_of_this_user_only(connect: Connect, database: str) -> None:
+def test_export_contains_everything_of_this_user_only(
+    connect: Connect, database: str, track: str
+) -> None:
     browser, other = connect(), connect()
     register(browser, display_name="Sam")
     delete_account(browser, bearer(login(browser)))
@@ -694,6 +837,8 @@ def test_export_contains_everything_of_this_user_only(connect: Connect, database
     rate(browser, who, "calm")
     choose(browser, who, "mood_tracking", True)
     choose(browser, who, "mood_tracking", False)
+    start(browser, who, track_id=track)
+    start(browser, who, song_mbid=SONG)
     rate(other, bearer(register(other, "other@example.com")), "sad")
 
     response = browser.post("/api/v1/me/export", headers=who)
@@ -708,6 +853,10 @@ def test_export_contains_everything_of_this_user_only(connect: Connect, database
     )
     assert "other@example.com" not in response.text
     assert [c["granted"] for c in export["consents"]] == [True, False]
+    assert [(p["title"], p["artist"], p["source"]) for p in export["plays"]] == [
+        ("Slow Harbour", "Lumen Fields", "jamendo"),
+        ("Song", "Singer", "youtube"),
+    ]
     [rating] = export["song_mood_ratings"]
     assert (rating["song_mbid"], rating["title"], rating["mood"]) == (SONG, "Song", "calm")
     assert [s["end_reason"] for s in export["sign_ins"]] == ["account_deletion"] * 2 + [None]
