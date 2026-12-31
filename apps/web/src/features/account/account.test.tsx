@@ -221,7 +221,7 @@ describe("session", () => {
     void restoreSession();
     openApp(`/songs/${MBID}`);
     expect(await screen.findByRole("button", { name: "Sad" })).toHaveAttribute("aria-pressed", "true");
-    expect(api.calls).toEqual(["POST /auth/refresh", `GET /songs/${MBID}/report`]);
+    expect(api.calls).toEqual(["POST /auth/refresh", `GET /songs/${MBID}/report`, "GET /me/marks"]);
     expect(screen.getAllByRole("link", { name: /Account: ?Sam/ })[0]).toHaveAttribute("href", "/settings");
   });
 

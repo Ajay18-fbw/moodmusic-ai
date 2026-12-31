@@ -213,25 +213,26 @@ Mainstream songs identified through MusicBrainz ([ADR-011](docs/adr/0011-song-re
 
 | Method | Path | Auth | Rel | Purpose |
 |---|---|---|---|---|
-| GET | `/me/marks` | U | MVP | The IDs of every liked, disliked and saved track, so that each track in the app can show its state |
-| GET | `/me/ratings?rating=like\|dislike&cursor=` | U | MVP | Liked or disliked tracks |
-| PUT / DELETE | `/me/ratings/{track_id}` | U | MVP | Like, dislike (`{"rating": "like"}`) or take either back |
-| GET | `/me/library/tracks?cursor=` | U | MVP | Saved tracks |
-| PUT / DELETE | `/me/library/tracks/{track_id}` | U | MVP | Save or unsave |
-| GET / POST | `/playlists` | U | MVP | List own playlists / create, with first tracks if wanted |
-| GET / PATCH / DELETE | `/playlists/{id}` | U | MVP | Read with its tracks, rename/describe, delete |
-| POST | `/playlists/{id}/tracks` | U | MVP | Add tracks at the end (`{"track_ids": [...]}`) |
-| PUT | `/playlists/{id}/tracks/order` | U | MVP | Replace the order (`{"track_ids": [...]}`) |
-| DELETE | `/playlists/{id}/tracks/{track_id}` | U | MVP | Remove a track |
+| GET | `/me/marks` | U | MVP | The IDs of everything liked, disliked and saved, so that each track and song in the app can show its state |
+| GET | `/me/ratings?rating=like\|dislike&cursor=` | U | MVP | Liked or disliked tracks and songs |
+| PUT / DELETE | `/me/ratings/{kind}/{id}` | U | MVP | Like, dislike (`{"rating": "like"}`) or take either back |
+| GET | `/me/library?cursor=` | U | MVP | Saved tracks and songs |
+| PUT / DELETE | `/me/library/{kind}/{id}` | U | MVP | Save or unsave |
+| GET / POST | `/playlists` | U | MVP | List own playlists / create, with first `items` if wanted |
+| GET / PATCH / DELETE | `/playlists/{id}` | U | MVP | Read with its items, rename/describe, delete |
+| POST | `/playlists/{id}/items` | U | MVP | Add at the end (`{"items": [{"kind": "track", "id": "…"}]}`) |
+| PUT | `/playlists/{id}/items/order` | U | MVP | Replace the order (`{"items": [...]}`) |
+| DELETE | `/playlists/{id}/items/{kind}/{id}` | U | MVP | Remove one |
 | POST | `/feedback` | U | M5 | Planned with recommendations: not_for_me with a reason, fit_rating (P1) |
 | GET | `/me/history?from=&to=&filter=completed\|skipped&cursor=` | U | MVP | Play history |
 | DELETE | `/me/history/{play_id}` · `/me/history` | U | MVP | Delete one entry / all history |
 
+- `kind` is `track` (a catalogue track, by our ID) or `song` (a song whose report was opened, by its MusicBrainz ID). Lists answer `{"track": {…}, "song": null}` or `{"track": null, "song": {"mbid", "title", "artist"}}`. If MusicBrainz merges two songs, both IDs mean the same one.
 - Likes and saves are `PUT`/`DELETE`, so repeating one changes nothing. Every real change also adds a row to the feedback log.
-- A track is in a playlist at most once. Adding it again answers `{"added": 0}`, and tracks are removed by ID, because a position can shift under a second tab.
-- The new order must name exactly the tracks that `GET /playlists/{id}` shows. Otherwise the playlist has changed and the answer is 409.
+- A track or song is in a playlist at most once. Adding it again answers `{"added": 0}`, and items are removed by ID, because a position can shift under a second tab.
+- The new order must name exactly the items that `GET /playlists/{id}` shows. Otherwise the playlist has changed and the answer is 409.
 - Tracks that have left the catalogue are not listed. A playlist counts them in `missing_count`.
-- A user has at most 200 playlists of at most 500 tracks (409 beyond that). Another user's playlist is a 404.
+- A user has at most 200 playlists of at most 500 items, added at most 100 at a time (409 beyond that). Another user's playlist is a 404.
 
 ### 4.7 Insights
 
@@ -539,10 +540,10 @@ With too little data: `"trends_available": false`, and a card with `"code": "nee
                  "expires_at": "…", "ended_at": null, "end_reason": null }],
   "song_mood_ratings": [{ "song_mbid": "…", "title": "…", "artist": "…", "mood": "calm",
                           "rated_at": "…", "changed_at": "…" }],
-  "track_ratings": [{ "title": "…", "artist": "…", "at": "…", "rating": "like" }],
-  "track_feedback": [{ "title": "…", "artist": "…", "at": "…", "type": "unlike" }],
-  "saved_tracks": [{ "title": "…", "artist": "…", "at": "…" }],
-  "playlists": [{ "name": "…", "description": null, …, "tracks": [{ "title": "…", "artist": "…", "at": "…" }] }],
+  "track_ratings": [{ "kind": "track", "title": "…", "artist": "…", "at": "…", "rating": "like" }],
+  "track_feedback": [{ "kind": "track", "title": "…", "artist": "…", "at": "…", "type": "unlike" }],
+  "saved_tracks": [{ "kind": "track", "title": "…", "artist": "…", "at": "…" }],
+  "playlists": [{ "name": "…", "description": null, …, "tracks": [{ "kind": "song", "title": "…", "artist": "…", "at": "…" }] }],
   "plays": [{ "title": "…", "artist": "…", "source": "jamendo", "started_at": "…", "ms_played": 12000, … }],
   "mood_checkins": [{ …as in §5.5, with readable notes }],
   "privacy_requests": [], "security_events": [{ "action": "login_success", "happened_at": "…" }] }

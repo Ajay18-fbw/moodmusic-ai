@@ -2,7 +2,8 @@ import type { ReactNode } from "react";
 import { Link } from "react-router";
 
 import { RowButton } from "../../components/RowButton";
-import { TrackActions } from "../library/TrackActions";
+import { KeepActions } from "../library/KeepActions";
+import { trackItem } from "../library/item";
 import { Artwork } from "../music/Artwork";
 import { ArtistLinks, artistNames, Credit } from "../music/Credit";
 import { FullCredit } from "../music/FullCredit";
@@ -98,7 +99,7 @@ export function NowPlayingPage() {
           </p>
         </div>
       </div>
-      <TrackActions key={track.id} track={track} />
+      <KeepActions key={track.id} item={trackItem(track)} />
       <FullCredit attribution={track.attribution} />
       <section aria-labelledby="queue-heading" className="flex flex-col gap-3">
         <div className="flex items-center justify-between gap-4">

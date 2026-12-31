@@ -150,6 +150,10 @@ class SongService:
         """Every ID of a stored song, the current one first. Empty if no report was opened."""
         return await self._repository.recording_ids(mbid)
 
+    async def current_ids(self, mbids: Collection[UUID]) -> dict[UUID, UUID]:
+        """The current ID of each stored song."""
+        return await self._repository.current_ids(mbids)
+
     async def names(self, mbids: Collection[UUID]) -> dict[UUID, tuple[str, str]]:
         """Title and artist of stored songs."""
         return await self._repository.get_names(mbids)

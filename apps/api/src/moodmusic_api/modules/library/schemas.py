@@ -7,19 +7,16 @@ from uuid import UUID
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints
 
 from moodmusic_api.modules.catalog.schemas import Track
-from moodmusic_api.modules.feedback.tracks import TrackRating
+from moodmusic_api.modules.feedback.items import ItemKind
+from moodmusic_api.modules.feedback.likes import Rating
 
-MAX_PLAYLIST_TRACKS = 500
+MAX_PLAYLIST_ITEMS = 500
 
 
 def _storable(text: str) -> str:
     if "\x00" in text:  # PostgreSQL cannot store it
         raise ValueError("remove the null character")
     return text
-
-
-def _without_repeats(ids: list[UUID]) -> list[UUID]:
-    return list(dict.fromkeys(ids))
 
 
 Name = Annotated[
@@ -32,19 +29,31 @@ Description = Annotated[
     StringConstraints(strip_whitespace=True, max_length=500),
     AfterValidator(_storable),
 ]
-TrackIds = Annotated[
-    list[UUID], Field(max_length=MAX_PLAYLIST_TRACKS), AfterValidator(_without_repeats)
-]
+
+
+class Item(BaseModel):
+    """A catalogue track by its ID, or a song with a report by its MusicBrainz ID."""
+
+    model_config = ConfigDict(extra="forbid", from_attributes=True)
+
+    kind: ItemKind
+    id: UUID
+
+
+Items = Annotated[list[Item], Field(max_length=MAX_PLAYLIST_ITEMS)]
 
 
 class RatingRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    rating: TrackRating
+    rating: Rating
 
 
 class Marks(BaseModel):
-    """What the user has marked, so that every track in the app can show it."""
+    """IDs of the tracks and songs the user has marked, so that the app can show it everywhere.
+
+    A song that MusicBrainz merged into another is listed under both IDs.
+    """
 
     liked: list[UUID]
     disliked: list[UUID]
@@ -56,7 +65,7 @@ class NewPlaylist(BaseModel):
 
     name: Name
     description: Description | None = None
-    track_ids: Annotated[TrackIds, Field(description="The first tracks, in order")] = []
+    items: Annotated[Items, Field(description="The first tracks and songs, in order")] = []
 
 
 class PlaylistChange(BaseModel):
@@ -68,25 +77,42 @@ class PlaylistChange(BaseModel):
     description: Description | None = None
 
 
-class AddTracks(BaseModel):
+class AddItems(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    track_ids: Annotated[TrackIds, Field(min_length=1)]
+    items: Annotated[list[Item], Field(min_length=1, max_length=100)]
 
 
-class TrackOrder(BaseModel):
+class ItemOrder(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    track_ids: Annotated[
-        list[UUID],
-        Field(max_length=MAX_PLAYLIST_TRACKS, description="Every track shown, in the new order"),
-    ]
+    items: Annotated[Items, Field(description="Everything shown, in the new order")]
 
 
-class AddedTracks(BaseModel):
-    added: Annotated[
-        int, Field(description="Tracks that were in the playlist already do not count")
-    ]
+class AddedItems(BaseModel):
+    added: Annotated[int, Field(description="What was in the playlist already does not count")]
+
+
+class LibrarySong(BaseModel):
+    """A song with a report. It plays on its report page, in YouTube's player."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    mbid: UUID
+    title: str
+    artist: str
+
+
+class LibraryItem(BaseModel):
+    """Either a track or a song."""
+
+    track: Track | None
+    song: LibrarySong | None
+
+
+class LibraryPage(BaseModel):
+    items: list[LibraryItem]
+    next_cursor: str | None
 
 
 class PlaylistSummary(BaseModel):
@@ -95,7 +121,7 @@ class PlaylistSummary(BaseModel):
     id: UUID
     name: str
     description: str | None
-    track_count: int
+    item_count: int
     created_at: datetime
     updated_at: datetime
 
@@ -105,7 +131,7 @@ class PlaylistList(BaseModel):
 
 
 class Playlist(PlaylistSummary):
-    tracks: list[Track]
+    items: list[LibraryItem]
     missing_count: Annotated[
         int, Field(description="Tracks of the playlist that have left the catalogue")
     ]

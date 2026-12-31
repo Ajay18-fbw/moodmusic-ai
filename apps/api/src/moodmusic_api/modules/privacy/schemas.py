@@ -6,8 +6,9 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from moodmusic_api.modules.feedback.items import ItemKind
+from moodmusic_api.modules.feedback.likes import FeedbackType, Rating
 from moodmusic_api.modules.feedback.service import SongMood
-from moodmusic_api.modules.feedback.tracks import FeedbackType, TrackRating
 from moodmusic_api.modules.identity.passwords import MAX_LENGTH
 from moodmusic_api.modules.mood.schemas import Checkin
 
@@ -78,13 +79,14 @@ class ExportedPlay(_Exported):
 
 
 class ExportedTrack(_Exported):
+    kind: Annotated[ItemKind, Field(description="A catalogue track or a song with a report")]
     title: Annotated[str | None, Field(description="Null if the track has left the catalogue")]
     artist: str | None
     at: Annotated[datetime, Field(description="When it was saved, added, rated or changed")]
 
 
 class ExportedTrackRating(ExportedTrack):
-    rating: TrackRating
+    rating: Rating
 
 
 class ExportedTrackFeedback(ExportedTrack):

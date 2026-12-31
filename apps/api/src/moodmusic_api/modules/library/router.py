@@ -6,12 +6,19 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Query, Request, status
 
 from moodmusic_api.core.access import CurrentUser
+from moodmusic_api.modules.catalog.queries import TrackRow
 from moodmusic_api.modules.catalog.router import Limit, Offset
-from moodmusic_api.modules.catalog.schemas import TrackPage, page_response, track_response
-from moodmusic_api.modules.feedback.tracks import TrackFeedbackService, TrackRating
+from moodmusic_api.modules.catalog.schemas import encode_cursor, track_response
+from moodmusic_api.modules.feedback.items import Described, ItemKind, ItemRef
+from moodmusic_api.modules.feedback.likes import LikesService, Rating
 from moodmusic_api.modules.library.schemas import (
-    AddedTracks,
-    AddTracks,
+    AddedItems,
+    AddItems,
+    Item,
+    ItemOrder,
+    LibraryItem,
+    LibraryPage,
+    LibrarySong,
     Marks,
     NewPlaylist,
     Playlist,
@@ -19,9 +26,8 @@ from moodmusic_api.modules.library.schemas import (
     PlaylistList,
     PlaylistSummary,
     RatingRequest,
-    TrackOrder,
 )
-from moodmusic_api.modules.library.service import LibraryService
+from moodmusic_api.modules.library.service import LibraryService, Page
 
 _NOT_FOUND: dict[int | str, dict[str, Any]] = {
     404: {"description": "Not there, or not yours (problem details)"}
@@ -44,76 +50,94 @@ def get_library(request: Request) -> LibraryService:
     return service
 
 
-def get_track_feedback(request: Request) -> TrackFeedbackService:
-    service: TrackFeedbackService = request.app.state.track_feedback
+def get_likes(request: Request) -> LikesService:
+    service: LikesService = request.app.state.likes
     return service
 
 
+def _item(described: Described) -> LibraryItem:
+    if isinstance(described, TrackRow):
+        return LibraryItem(track=track_response(described), song=None)
+    return LibraryItem(track=None, song=LibrarySong.model_validate(described))
+
+
+def _page(page: Page) -> LibraryPage:
+    return LibraryPage(
+        items=[_item(item) for item in page.items], next_cursor=encode_cursor(page.next_offset)
+    )
+
+
+def _refs(items: list[Item]) -> list[ItemRef]:
+    return [ItemRef(item.kind, item.id) for item in items]
+
+
 Library = Annotated[LibraryService, Depends(get_library)]
-Feedback = Annotated[TrackFeedbackService, Depends(get_track_feedback)]
+Likes = Annotated[LikesService, Depends(get_likes)]
 
 
-@router.get("/me/marks", summary="IDs of every track the user liked, disliked or saved")
+@router.get("/me/marks", summary="IDs of everything the user liked, disliked or saved")
 async def get_marks(user: CurrentUser, library: Library) -> Marks:
     return await library.marks(user.user_id)
 
 
-@router.get("/me/ratings", summary="Liked or disliked tracks, the latest first")
-async def list_rated_tracks(
+@router.get("/me/ratings", summary="Liked or disliked tracks and songs, the latest first")
+async def list_rated(
     user: CurrentUser,
     library: Library,
     offset: Offset,
-    rating: Annotated[TrackRating, Query()],
+    rating: Annotated[Rating, Query()],
     limit: Limit = 20,
-) -> TrackPage:
-    return page_response(await library.rated_page(user.user_id, rating, limit=limit, offset=offset))
+) -> LibraryPage:
+    return _page(await library.rated_page(user.user_id, rating, limit=limit, offset=offset))
 
 
 @router.put(
-    "/me/ratings/{track_id}",
+    "/me/ratings/{kind}/{item_id}",
     status_code=status.HTTP_204_NO_CONTENT,
-    summary="Like a track, or say that it is not for you",
+    summary="Like a track or song, or say that it is not for you",
     responses=_NOT_FOUND,
 )
-async def rate_track(
-    track_id: UUID, body: RatingRequest, user: CurrentUser, feedback: Feedback
+async def rate_item(
+    kind: ItemKind, item_id: UUID, body: RatingRequest, user: CurrentUser, likes: Likes
 ) -> None:
-    await feedback.rate(user.user_id, track_id, body.rating)
+    await likes.rate(user.user_id, ItemRef(kind, item_id), body.rating)
 
 
 @router.delete(
-    "/me/ratings/{track_id}",
+    "/me/ratings/{kind}/{item_id}",
     status_code=status.HTTP_204_NO_CONTENT,
     summary="Take back a like or dislike",
 )
-async def remove_track_rating(track_id: UUID, user: CurrentUser, feedback: Feedback) -> None:
-    await feedback.take_back(user.user_id, track_id)
+async def remove_item_rating(
+    kind: ItemKind, item_id: UUID, user: CurrentUser, likes: Likes
+) -> None:
+    await likes.take_back(user.user_id, ItemRef(kind, item_id))
 
 
-@router.get("/me/library/tracks", summary="Saved tracks, the latest first")
-async def list_saved_tracks(
+@router.get("/me/library", summary="Saved tracks and songs, the latest first")
+async def list_saved(
     user: CurrentUser, library: Library, offset: Offset, limit: Limit = 20
-) -> TrackPage:
-    return page_response(await library.saved_page(user.user_id, limit=limit, offset=offset))
+) -> LibraryPage:
+    return _page(await library.saved_page(user.user_id, limit=limit, offset=offset))
 
 
 @router.put(
-    "/me/library/tracks/{track_id}",
+    "/me/library/{kind}/{item_id}",
     status_code=status.HTTP_204_NO_CONTENT,
-    summary="Save a track",
+    summary="Save a track or song",
     responses=_NOT_FOUND,
 )
-async def save_track(track_id: UUID, user: CurrentUser, library: Library) -> None:
-    await library.save(user.user_id, track_id)
+async def save_item(kind: ItemKind, item_id: UUID, user: CurrentUser, library: Library) -> None:
+    await library.save(user.user_id, ItemRef(kind, item_id))
 
 
 @router.delete(
-    "/me/library/tracks/{track_id}",
+    "/me/library/{kind}/{item_id}",
     status_code=status.HTTP_204_NO_CONTENT,
-    summary="Take a track out of the saved ones",
+    summary="Take a track or song out of the saved ones",
 )
-async def unsave_track(track_id: UUID, user: CurrentUser, library: Library) -> None:
-    await library.unsave(user.user_id, track_id)
+async def unsave_item(kind: ItemKind, item_id: UUID, user: CurrentUser, library: Library) -> None:
+    await library.unsave(user.user_id, ItemRef(kind, item_id))
 
 
 @router.get("/playlists", summary="The user's playlists, the last changed first")
@@ -134,13 +158,15 @@ async def create_playlist(
     return PlaylistSummary.model_validate(await library.create(user.user_id, body))
 
 
-@router.get("/playlists/{playlist_id}", summary="A playlist and its tracks", responses=_NOT_FOUND)
+@router.get(
+    "/playlists/{playlist_id}", summary="A playlist and what is in it", responses=_NOT_FOUND
+)
 async def get_playlist(playlist_id: UUID, user: CurrentUser, library: Library) -> Playlist:
     opened = await library.open(user.user_id, playlist_id)
     summary = PlaylistSummary.model_validate(opened.playlist)
     return Playlist(
         **summary.model_dump(),
-        tracks=[track_response(track) for track in opened.tracks],
+        items=[_item(item) for _, item in opened.items],
         missing_count=opened.missing_count,
     )
 
@@ -165,35 +191,35 @@ async def delete_playlist(playlist_id: UUID, user: CurrentUser, library: Library
 
 
 @router.post(
-    "/playlists/{playlist_id}/tracks",
-    summary="Add tracks at the end",
+    "/playlists/{playlist_id}/items",
+    summary="Add tracks and songs at the end",
     responses=_NOT_FOUND | _CONFLICT,
 )
-async def add_playlist_tracks(
-    playlist_id: UUID, body: AddTracks, user: CurrentUser, library: Library
-) -> AddedTracks:
-    return AddedTracks(added=await library.add_tracks(user.user_id, playlist_id, body.track_ids))
+async def add_playlist_items(
+    playlist_id: UUID, body: AddItems, user: CurrentUser, library: Library
+) -> AddedItems:
+    return AddedItems(added=await library.add_items(user.user_id, playlist_id, _refs(body.items)))
 
 
 @router.put(
-    "/playlists/{playlist_id}/tracks/order",
+    "/playlists/{playlist_id}/items/order",
     status_code=status.HTTP_204_NO_CONTENT,
-    summary="Put the tracks in a new order",
+    summary="Put a playlist in a new order",
     responses=_NOT_FOUND | _CONFLICT,
 )
-async def order_playlist_tracks(
-    playlist_id: UUID, body: TrackOrder, user: CurrentUser, library: Library
+async def order_playlist_items(
+    playlist_id: UUID, body: ItemOrder, user: CurrentUser, library: Library
 ) -> None:
-    await library.reorder(user.user_id, playlist_id, body.track_ids)
+    await library.reorder(user.user_id, playlist_id, _refs(body.items))
 
 
 @router.delete(
-    "/playlists/{playlist_id}/tracks/{track_id}",
+    "/playlists/{playlist_id}/items/{kind}/{item_id}",
     status_code=status.HTTP_204_NO_CONTENT,
-    summary="Take a track out of a playlist",
+    summary="Take a track or song out of a playlist",
     responses=_NOT_FOUND,
 )
-async def remove_playlist_track(
-    playlist_id: UUID, track_id: UUID, user: CurrentUser, library: Library
+async def remove_playlist_item(
+    playlist_id: UUID, kind: ItemKind, item_id: UUID, user: CurrentUser, library: Library
 ) -> None:
-    await library.remove_track(user.user_id, playlist_id, track_id)
+    await library.remove_item(user.user_id, playlist_id, ItemRef(kind, item_id))

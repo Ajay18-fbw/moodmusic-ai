@@ -22,9 +22,10 @@ from moodmusic_api.core.middleware import RequestContextMiddleware
 from moodmusic_api.core.ratelimit import FailureBackoff, RateLimiter
 from moodmusic_api.modules.catalog.queries import CatalogQueries
 from moodmusic_api.modules.catalog.router import router as catalog_router
+from moodmusic_api.modules.feedback.items import ItemDirectory
+from moodmusic_api.modules.feedback.likes import LikesService
 from moodmusic_api.modules.feedback.router import router as feedback_router
 from moodmusic_api.modules.feedback.service import SongMoodService
-from moodmusic_api.modules.feedback.tracks import TrackFeedbackService
 from moodmusic_api.modules.identity.consents import ConsentService
 from moodmusic_api.modules.identity.passwords import Passwords
 from moodmusic_api.modules.identity.router import auth_router, me_router
@@ -128,14 +129,10 @@ def create_app(
             songs=app.state.songs,
             limiter=limiter,
         )
-        app.state.track_feedback = TrackFeedbackService(
-            engine=app.state.engine, catalog=app.state.catalog, limiter=limiter
-        )
+        items = ItemDirectory(catalog=app.state.catalog, songs=app.state.songs)
+        app.state.likes = LikesService(engine=app.state.engine, items=items, limiter=limiter)
         app.state.library = LibraryService(
-            engine=app.state.engine,
-            catalog=app.state.catalog,
-            feedback=app.state.track_feedback,
-            limiter=limiter,
+            engine=app.state.engine, items=items, likes=app.state.likes, limiter=limiter
         )
         app.state.privacy = PrivacyService(
             engine=app.state.engine,

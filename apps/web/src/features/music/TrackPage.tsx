@@ -2,7 +2,8 @@ import { Link, useParams } from "react-router";
 
 import type { Track } from "../../api/client";
 import { Icon } from "../../components/Icon";
-import { TrackActions } from "../library/TrackActions";
+import { KeepActions } from "../library/KeepActions";
+import { trackItem } from "../library/item";
 import { usePlayer } from "../player/context";
 import { formatDuration } from "../songs/format";
 import { useDocumentTitle } from "../songs/useDocumentTitle";
@@ -66,7 +67,7 @@ function TrackDetail({ track }: { track: Track }) {
           This track can no longer be played here.
         </p>
       )}
-      <TrackActions key={track.id} track={track} />
+      <KeepActions key={track.id} item={trackItem(track)} />
       <FullCredit attribution={track.attribution} />
     </article>
   );

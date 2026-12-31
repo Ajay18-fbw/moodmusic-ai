@@ -511,7 +511,7 @@ CREATE TABLE wellbeing.daily_logs (
 
 ## 7. `activity` schema (plays, feedback, library)
 
-Built so far: `song_mood_ratings` (migration `0007_song_mood_ratings`), `plays` (`0010_plays`), and likes, saved tracks and playlists (`0012_library`). `listening_sessions` waits for recommendations: until a session has a goal, it can be read from gaps of 30 minutes between plays.
+Built so far: `song_mood_ratings` (migration `0007_song_mood_ratings`), `plays` (`0010_plays`), and likes, saved tracks and playlists (`0012_library`, for songs `0013_library_songs`). `listening_sessions` waits for recommendations: until a session has a goal, it can be read from gaps of 30 minutes between plays.
 
 ```sql
 -- One-tap mood of a report song (FR-REP-03). It describes the song, not the user (ADR-007).
@@ -565,33 +565,42 @@ CREATE INDEX plays_user_idx  ON activity.plays (user_id, id DESC);
 CREATE INDEX plays_track_idx ON activity.plays (track_id);
 -- With recommendations (M5): recommendation_item_id, and session_id if sessions get a table.
 
--- Built (0012_library). Removing a provider deletes its tracks, and all of this with them.
+-- Built (0012_library, 0013_library_songs). Each row is about a catalogue track or a report song.
+-- Removing a provider deletes its tracks, and what is here about them.
 -- Append-only log of explicit feedback, for recommendations to learn from
 CREATE TABLE activity.feedback_events (
   id           bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   user_id      uuid NOT NULL REFERENCES identity.users(id) ON DELETE CASCADE,
-  track_id     uuid NOT NULL REFERENCES catalog.tracks(id) ON DELETE CASCADE,
+  track_id     uuid REFERENCES catalog.tracks(id) ON DELETE CASCADE,
+  song_mbid    uuid REFERENCES catalog.report_songs(mbid),
   type         text NOT NULL CHECK (type IN ('like','unlike','dislike','undislike','save','unsave')),
   data_origin  text NOT NULL DEFAULT 'real' CHECK (data_origin IN ('real','demo')),
-  created_at   timestamptz NOT NULL DEFAULT now()
+  created_at   timestamptz NOT NULL DEFAULT now(),
+  CHECK (num_nonnulls(track_id, song_mbid) = 1)
 );
 CREATE INDEX feedback_events_user_idx ON activity.feedback_events (user_id, id);
 -- With recommendations (M5): types not_for_me and fit_rating, reason, value, recommendation_item_id.
 
 -- Current rating, changed in the same transaction as the log
 CREATE TABLE activity.track_ratings (
+  id          bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   user_id     uuid NOT NULL REFERENCES identity.users(id) ON DELETE CASCADE,
-  track_id    uuid NOT NULL REFERENCES catalog.tracks(id) ON DELETE CASCADE,
+  track_id    uuid REFERENCES catalog.tracks(id) ON DELETE CASCADE,
+  song_mbid   uuid REFERENCES catalog.report_songs(mbid),
   rating      smallint NOT NULL CHECK (rating IN (-1, 1)),   -- dislike / like (neutral = no row)
   updated_at  timestamptz NOT NULL DEFAULT now(),
-  PRIMARY KEY (user_id, track_id)
+  UNIQUE (user_id, track_id), UNIQUE (user_id, song_mbid),
+  CHECK (num_nonnulls(track_id, song_mbid) = 1)
 );
 
 CREATE TABLE activity.library_tracks (
+  id         bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   user_id   uuid NOT NULL REFERENCES identity.users(id) ON DELETE CASCADE,
-  track_id  uuid NOT NULL REFERENCES catalog.tracks(id) ON DELETE CASCADE,
+  track_id   uuid REFERENCES catalog.tracks(id) ON DELETE CASCADE,
+  song_mbid  uuid REFERENCES catalog.report_songs(mbid),
   saved_at  timestamptz NOT NULL DEFAULT now(),
-  PRIMARY KEY (user_id, track_id)
+  UNIQUE (user_id, track_id), UNIQUE (user_id, song_mbid),
+  CHECK (num_nonnulls(track_id, song_mbid) = 1)
 );
 
 CREATE TABLE activity.playlists (
@@ -607,11 +616,14 @@ CREATE INDEX playlists_user_idx ON activity.playlists (user_id);
 -- With generated playlists (M5): is_generated, generation_params. With shared links (P2): visibility.
 
 CREATE TABLE activity.playlist_tracks (
+  id           bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   playlist_id  uuid NOT NULL REFERENCES activity.playlists(id) ON DELETE CASCADE,
-  track_id     uuid NOT NULL REFERENCES catalog.tracks(id) ON DELETE CASCADE,
+  track_id     uuid REFERENCES catalog.tracks(id) ON DELETE CASCADE,
+  song_mbid    uuid REFERENCES catalog.report_songs(mbid),
   position     integer NOT NULL,                       -- only the order counts; gaps are fine
   added_at     timestamptz NOT NULL DEFAULT now(),
-  PRIMARY KEY (playlist_id, track_id),
+  UNIQUE (playlist_id, track_id), UNIQUE (playlist_id, song_mbid),
+  CHECK (num_nonnulls(track_id, song_mbid) = 1),
   UNIQUE (playlist_id, position) DEFERRABLE INITIALLY DEFERRED   -- reorder in one transaction
 );
 -- Plus an index on track_id for each table that has one.

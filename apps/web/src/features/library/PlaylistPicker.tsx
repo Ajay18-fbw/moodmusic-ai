@@ -1,12 +1,12 @@
 import { type FormEvent, useState } from "react";
 
-import type { Track } from "../../api/client";
 import { QUIET_BUTTON } from "../../components/ConfirmDelete";
 import { fieldErrors, FormError, formMessage, TextField } from "../account/FormParts";
 import { useAddToPlaylist, useCreatePlaylist, usePlaylists } from "./api";
+import { itemRef, type Keepable } from "./item";
 
-/** Puts one track in a playlist of the user, or in a new one. */
-export function PlaylistPicker({ track }: { track: Track }) {
+/** Puts one track or song in a playlist of the user, or in a new one. */
+export function PlaylistPicker({ item }: { item: Keepable }) {
   const playlists = usePlaylists();
   const adding = useAddToPlaylist();
   const creating = useCreatePlaylist();
@@ -25,7 +25,7 @@ export function PlaylistPicker({ track }: { track: Track }) {
     if (isBusy) return;
     start();
     adding.mutate(
-      { playlistId, trackId: track.id },
+      { playlistId, item },
       { onSuccess: ({ added }) => setResult(`${added ? "Added to" : "Already in"} ${playlistName}.`) },
     );
   }
@@ -35,7 +35,7 @@ export function PlaylistPicker({ track }: { track: Track }) {
     if (isBusy) return;
     start();
     creating.mutate(
-      { name, track_ids: [track.id] },
+      { name, items: [itemRef(item)] },
       {
         onSuccess: (playlist) => {
           setName("");
@@ -48,7 +48,7 @@ export function PlaylistPicker({ track }: { track: Track }) {
   return (
     <div
       role="group"
-      aria-label={`Add ${track.title} to a playlist`}
+      aria-label={`Add ${item.title} to a playlist`}
       className="flex w-full flex-col gap-4 rounded-2xl border border-line bg-surface p-4"
     >
       {playlists.isPending && <p className="text-fg-muted">Loading your playlists.</p>}

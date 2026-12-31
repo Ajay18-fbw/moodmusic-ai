@@ -1,7 +1,8 @@
 import { Link } from "react-router";
 
 import { Icon } from "../../components/Icon";
-import { LikeButton } from "../library/TrackActions";
+import { LikeButton } from "../library/KeepActions";
+import { trackItem } from "../library/item";
 import { Artwork } from "../music/Artwork";
 import { ArtistLinks, Credit } from "../music/Credit";
 import { usePlayer } from "./context";
@@ -34,7 +35,7 @@ export function PlayerBar() {
               <Credit attribution={current.track.attribution} title={current.track.title} />
             </div>
             <div className="hidden sm:block">
-              <LikeButton track={current.track} />
+              <LikeButton item={trackItem(current.track)} />
             </div>
             <TransportButtons />
             <div className="hidden md:block">
