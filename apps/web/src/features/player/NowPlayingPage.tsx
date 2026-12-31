@@ -1,27 +1,14 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 
-import { Icon, type IconName } from "../../components/Icon";
+import { RowButton } from "../../components/RowButton";
+import { TrackActions } from "../library/TrackActions";
 import { Artwork } from "../music/Artwork";
 import { ArtistLinks, artistNames, Credit } from "../music/Credit";
 import { FullCredit } from "../music/FullCredit";
 import { useDocumentTitle } from "../songs/useDocumentTitle";
 import { usePlayer } from "./context";
 import type { QueueItem } from "./queue";
-
-function RowButton({ icon, label, onClick, disabled }: { icon: IconName; label: string; onClick: () => void; disabled?: boolean }) {
-  return (
-    <button
-      type="button"
-      aria-label={label}
-      onClick={onClick}
-      disabled={disabled}
-      className="grid size-11 shrink-0 place-items-center rounded-full text-fg-muted transition-colors hover:bg-raised hover:text-fg disabled:opacity-40"
-    >
-      <Icon name={icon} />
-    </button>
-  );
-}
 
 function QueueRow({ item, position }: { item: QueueItem; position: number }) {
   const { index, queue, jump, move, remove } = usePlayer();
@@ -111,6 +98,7 @@ export function NowPlayingPage() {
           </p>
         </div>
       </div>
+      <TrackActions key={track.id} track={track} />
       <FullCredit attribution={track.attribution} />
       <section aria-labelledby="queue-heading" className="flex flex-col gap-3">
         <div className="flex items-center justify-between gap-4">

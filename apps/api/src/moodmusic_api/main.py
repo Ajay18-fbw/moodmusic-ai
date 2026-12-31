@@ -24,10 +24,13 @@ from moodmusic_api.modules.catalog.queries import CatalogQueries
 from moodmusic_api.modules.catalog.router import router as catalog_router
 from moodmusic_api.modules.feedback.router import router as feedback_router
 from moodmusic_api.modules.feedback.service import SongMoodService
+from moodmusic_api.modules.feedback.tracks import TrackFeedbackService
 from moodmusic_api.modules.identity.consents import ConsentService
 from moodmusic_api.modules.identity.passwords import Passwords
 from moodmusic_api.modules.identity.router import auth_router, me_router
 from moodmusic_api.modules.identity.service import IdentityService
+from moodmusic_api.modules.library.router import router as library_router
+from moodmusic_api.modules.library.service import LibraryService
 from moodmusic_api.modules.mood.router import router as mood_router
 from moodmusic_api.modules.mood.service import MoodService
 from moodmusic_api.modules.ops.router import router as ops_router
@@ -125,12 +128,22 @@ def create_app(
             songs=app.state.songs,
             limiter=limiter,
         )
+        app.state.track_feedback = TrackFeedbackService(
+            engine=app.state.engine, catalog=app.state.catalog, limiter=limiter
+        )
+        app.state.library = LibraryService(
+            engine=app.state.engine,
+            catalog=app.state.catalog,
+            feedback=app.state.track_feedback,
+            limiter=limiter,
+        )
         app.state.privacy = PrivacyService(
             engine=app.state.engine,
             identity=app.state.identity,
             consents=app.state.consents,
             ratings=app.state.song_moods,
             plays=app.state.history,
+            library=app.state.library,
             checkins=app.state.mood,
             audit=audit,
             pseudonyms=pseudonyms,
@@ -188,6 +201,7 @@ def create_app(
         playback_router,
         history_router,
         mood_router,
+        library_router,
     ):
         app.include_router(router, prefix=API_PREFIX)
     return app

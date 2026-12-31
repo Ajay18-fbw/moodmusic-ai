@@ -24,7 +24,16 @@ export type IconName =
   | "up"
   | "down"
   | "remove"
+  | "like"
+  | "liked"
+  | "dislike"
+  | "save"
+  | "saved"
+  | "playlist"
   | "note";
+
+const HEART = "M12 19.5C6.5 15.8 3.8 12.7 3.8 9.4A4.3 4.3 0 0 1 12 7.6a4.3 4.3 0 0 1 8.2 1.8c0 3.3-2.7 6.4-8.2 10.1z";
+const BOOKMARK = "M7 4.5h10v15l-5-4-5 4z";
 
 const PATHS: Record<IconName, ReactNode> = {
   home: <path d="M3.5 10.5 12 3.5l8.5 7V20a.5.5 0 0 1-.5.5h-5v-6h-6v6H4a.5.5 0 0 1-.5-.5z" />,
@@ -80,6 +89,17 @@ const PATHS: Record<IconName, ReactNode> = {
       <circle cx="15" cy="15" r="2.5" />
     </>
   ),
+  like: <path d={HEART} />,
+  liked: <path d={HEART} fill="currentColor" />,
+  dislike: (
+    <>
+      <circle cx="12" cy="12" r="8" />
+      <path d="m6.5 6.5 11 11" />
+    </>
+  ),
+  save: <path d={BOOKMARK} />,
+  saved: <path d={BOOKMARK} fill="currentColor" />,
+  playlist: <path d="M4 6.5h16M4 11.5h16M4 16.5h7M17.5 14v6M14.5 17h6" />,
   external: <path d="M8 16 17 7M9.5 7H17v7.5" />,
   settings: (
     <>

@@ -100,6 +100,12 @@ class ConsentRequiredError(AppError):
     title = "Consent required"
 
 
+class ConflictError(AppError):
+    problem_type = ProblemType.CONFLICT
+    status_code = 409
+    title = "Conflict"
+
+
 class EmailUnavailableError(AppError):
     problem_type = ProblemType.EMAIL_UNAVAILABLE
     status_code = 409

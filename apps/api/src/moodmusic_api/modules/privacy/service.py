@@ -17,6 +17,7 @@ from moodmusic_api.core.ratelimit import Limit, RateLimiter
 from moodmusic_api.modules.feedback.service import OwnRating
 from moodmusic_api.modules.identity.consents import ConsentService
 from moodmusic_api.modules.identity.service import Client, IdentityService, SignedIn
+from moodmusic_api.modules.library.service import LibraryExport
 from moodmusic_api.modules.mood.schemas import Checkin
 from moodmusic_api.modules.playback.history import PlayExport
 from moodmusic_api.modules.privacy import repository
@@ -38,6 +39,10 @@ class Ratings(Protocol):
     async def list_own(self, user_id: UUID) -> list[OwnRating]: ...
 
 
+class Library(Protocol):
+    async def export(self, user_id: UUID) -> LibraryExport: ...
+
+
 class Checkins(Protocol):
     async def export(self, user_id: UUID) -> Sequence[Checkin]: ...
 
@@ -53,6 +58,7 @@ class PrivacyService:
         consents: ConsentService,
         ratings: Ratings,
         plays: Plays,
+        library: Library,
         checkins: Checkins,
         audit: AuditLog,
         pseudonyms: Pseudonyms,
@@ -63,6 +69,7 @@ class PrivacyService:
         self._consents = consents
         self._ratings = ratings
         self._plays = plays
+        self._library = library
         self._checkins = checkins
         self._audit = audit
         self._pseudonyms = pseudonyms
@@ -75,6 +82,7 @@ class PrivacyService:
         consents = await self._consents.history(user_id)
         ratings = await self._ratings.list_own(user_id)
         plays = await self._plays.export(user_id)
+        library = await self._library.export(user_id)
         checkins = await self._checkins.export(user_id)
         async with transaction(self._engine) as conn:
             await self._audit.record(conn, AuditAction.EXPORT_COMPLETED, user_id)
@@ -88,6 +96,10 @@ class PrivacyService:
                 "consents": consents,
                 "song_mood_ratings": ratings,
                 "plays": plays,
+                "track_ratings": library.track_ratings,
+                "track_feedback": library.track_feedback,
+                "saved_tracks": library.saved_tracks,
+                "playlists": library.playlists,
                 "mood_checkins": checkins,
                 "privacy_requests": requests,
                 "security_events": events,

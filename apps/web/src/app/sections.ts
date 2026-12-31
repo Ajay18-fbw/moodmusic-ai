@@ -55,12 +55,11 @@ export const sections: readonly Section[] = [
   },
   {
     path: "/library",
-    isPlanned: true,
     label: "Library",
     icon: "library",
     inBottomBar: true,
     milestone: "M4",
-    summary: "Tracks you saved and the playlists you made or generated.",
+    summary: "Tracks you saved or liked, and the playlists you made. Generated playlists are still to come.",
   },
   {
     path: "/insights",

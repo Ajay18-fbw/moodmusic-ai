@@ -685,6 +685,250 @@ def test_plays_name_one_known_track_or_song(connect: Connect, track: str) -> Non
     assert report(browser, who, play, 1, "bored") == 422
 
 
+# ------------------------------------------------------------------ likes, library and playlists
+PLAYLISTS = "/api/v1/playlists"
+NO_MARKS: dict[str, list[str]] = {"liked": [], "disliked": [], "saved": []}
+
+
+def mark(browser: TestClient, who: dict[str, str], track: str, rating: str) -> int:
+    path = f"/api/v1/me/ratings/{track}"
+    return browser.put(path, json={"rating": rating}, headers=who).status_code
+
+
+def save(browser: TestClient, who: dict[str, str], track: str) -> int:
+    return browser.put(f"/api/v1/me/library/tracks/{track}", headers=who).status_code
+
+
+def marks(browser: TestClient, who: dict[str, str]) -> Any:
+    return browser.get("/api/v1/me/marks", headers=who).json()
+
+
+def new_playlist(
+    browser: TestClient, who: dict[str, str], name: str, tracks: list[str] | None = None
+) -> httpx.Response:
+    return browser.post(PLAYLISTS, json={"name": name, "track_ids": tracks or []}, headers=who)
+
+
+@pytest.fixture
+def tracks(database: str, track: str) -> list[str]:
+    """The track, and four more."""
+    ids = [track]
+    for number in range(1, 5):
+        new = f"22222222-2222-4222-8222-22222222000{number}"
+        for sql in (
+            "INSERT INTO catalog.tracks (id, title, duration_ms) "
+            f"VALUES ('{new}', 'Track {number}', 200000)",
+            f"INSERT INTO catalog.track_artists (track_id, artist_id) VALUES ('{new}', '{ARTIST}')",
+            "INSERT INTO catalog.track_sources (id, track_id, provider, kind, external_ref, "
+            "license_code, license_url, attribution_text, source_page_url, "
+            "commercial_use_allowed, analysis_allowed) SELECT "
+            f"'{new}', '{new}', provider, kind, 'x{number}', license_code, license_url, "
+            "attribution_text, source_page_url, commercial_use_allowed, analysis_allowed "
+            f"FROM catalog.track_sources WHERE track_id = '{track}'",
+        ):
+            execute(database, sql)
+        ids.append(new)
+    return ids
+
+
+@pytest.mark.db
+def test_likes_and_saves_can_be_repeated_and_taken_back(
+    connect: Connect, database: str, tracks: list[str]
+) -> None:
+    browser = connect()
+    who = bearer(register(browser))
+    first, second = tracks[:2]
+    assert marks(browser, who) == NO_MARKS
+    assert [mark(browser, who, first, "like") for _ in range(2)] == [204, 204]
+    assert [save(browser, who, first) for _ in range(2)] == [204, 204]
+    assert mark(browser, who, second, "like") == 204
+    assert marks(browser, who) == {"liked": [second, first], "disliked": [], "saved": [first]}
+    assert mark(browser, who, first, "dislike") == 204  # replaces the like
+    assert marks(browser, who) == {"liked": [second], "disliked": [first], "saved": [first]}
+    for path in (f"ratings/{first}", f"ratings/{second}", f"library/tracks/{first}"):
+        for _ in range(2):
+            assert browser.delete(f"/api/v1/me/{path}", headers=who).status_code == 204
+    assert marks(browser, who) == NO_MARKS
+    # Each change is in the log once, and repeating it adds nothing.
+    log = execute(database, "SELECT type FROM activity.feedback_events ORDER BY id")
+    assert [kind for (kind,) in log] == [
+        "like",
+        "save",
+        "like",
+        "dislike",
+        "undislike",
+        "unlike",
+        "unsave",
+    ]
+    assert mark(browser, who, UNKNOWN_SONG, "like") == 404
+    assert save(browser, who, UNKNOWN_SONG) == 404
+    assert mark(browser, who, first, "love") == 422
+
+
+@pytest.mark.db
+def test_marked_tracks_are_listed_newest_first_in_pages(
+    connect: Connect, database: str, tracks: list[str]
+) -> None:
+    browser = connect()
+    who = bearer(register(browser))
+    for track in tracks:
+        save(browser, who, track)
+        mark(browser, who, track, "like")
+    mark(browser, who, tracks[0], "dislike")
+
+    def listed(path: str, **params: Any) -> list[str]:
+        seen: list[str] = []
+        cursor: dict[str, str] = {}
+        while True:
+            query = {"limit": 2, **params, **cursor}
+            page = browser.get(f"/api/v1/me/{path}", params=query, headers=who).json()
+            seen += [item["id"] for item in page["items"]]
+            if page["next_cursor"] is None:
+                return seen
+            cursor = {"cursor": page["next_cursor"]}
+
+    assert listed("library/tracks") == tracks[::-1]
+    assert listed("ratings", rating="like") == tracks[:0:-1]
+    assert listed("ratings", rating="dislike") == tracks[:1]
+    # A track that left the catalogue is not shown, and does not cut the list short.
+    execute(database, f"UPDATE catalog.tracks SET status = 'removed' WHERE id = '{tracks[4]}'")
+    assert listed("library/tracks") == tracks[3::-1]
+    assert browser.get("/api/v1/me/ratings", headers=who).status_code == 422
+
+
+@pytest.mark.db
+def test_a_playlist_can_be_filled_sorted_renamed_and_deleted(
+    connect: Connect, tracks: list[str]
+) -> None:
+    browser = connect()
+    who = bearer(register(browser))
+    a, b, c, d, _ = tracks
+    created = new_playlist(browser, who, "  Evenings ", [a, b, a])
+    assert (created.status_code, created.json()["name"]) == (201, "Evenings")
+    assert created.json()["track_count"] == 2
+    one = f"{PLAYLISTS}/{created.json()['id']}"
+
+    def order() -> list[str]:
+        opened = browser.get(one, headers=who).json()
+        assert opened["track_count"] == len(opened["tracks"])
+        return [item["id"] for item in opened["tracks"]]
+
+    def add(*ids: str) -> Any:
+        return browser.post(f"{one}/tracks", json={"track_ids": ids}, headers=who).json()["added"]
+
+    def sort(*ids: str) -> int:
+        path = f"{one}/tracks/order"
+        return browser.put(path, json={"track_ids": ids}, headers=who).status_code
+
+    assert (add(b, c, d), add(c)) == (2, 0)
+    assert order() == [a, b, c, d]
+    assert sort(d, c, b, a) == 204
+    assert order() == [d, c, b, a]
+    # Out of date, repeated or unknown: refused, and nothing moves.
+    for wrong in ((d, c, b), (d, c, b, b), (d, c, b, a, tracks[4]), (d, c, b, tracks[4]), ()):
+        assert sort(*wrong) == 409
+    assert browser.delete(f"{one}/tracks/{c}", headers=who).status_code == 204
+    assert browser.delete(f"{one}/tracks/{c}", headers=who).status_code == 404
+    assert (add(c), order()) == (1, [d, b, a, c])
+
+    changed = browser.patch(one, json={"description": " Slow "}, headers=who).json()
+    assert (changed["name"], changed["description"]) == ("Evenings", "Slow")
+    changed = browser.patch(one, json={"name": "Nights", "description": ""}, headers=who).json()
+    assert (changed["name"], changed["description"]) == ("Nights", None)
+    new_playlist(browser, who, "Empty")
+    listed = browser.get(PLAYLISTS, headers=who).json()["items"]
+    assert [(p["name"], p["track_count"]) for p in listed] == [("Empty", 0), ("Nights", 4)]
+
+    for name in ("", "   ", "x" * 101, "a\x00b", None):
+        assert browser.patch(one, json={"name": name}, headers=who).status_code == 422
+    assert new_playlist(browser, who, "Bad", [UNKNOWN_SONG]).status_code == 404
+    assert browser.delete(one, headers=who).status_code == 204
+    assert browser.get(one, headers=who).status_code == 404
+
+
+@pytest.mark.db
+def test_playlists_survive_tracks_that_leave(
+    connect: Connect, database: str, tracks: list[str]
+) -> None:
+    browser = connect()
+    who = bearer(register(browser))
+    a, b, c, *_ = tracks
+    one = f"{PLAYLISTS}/{new_playlist(browser, who, 'Mixed', [a, b, c]).json()['id']}"
+    execute(database, f"UPDATE catalog.tracks SET status = 'hidden' WHERE id = '{b}'")
+    opened = browser.get(one, headers=who).json()
+    assert ([t["id"] for t in opened["tracks"]], opened["missing_count"]) == ([a, c], 1)
+    order = browser.put(f"{one}/tracks/order", json={"track_ids": [c, a]}, headers=who)
+    assert order.status_code == 204
+    execute(database, f"UPDATE catalog.tracks SET status = 'active' WHERE id = '{b}'")
+    assert [t["id"] for t in browser.get(one, headers=who).json()["tracks"]] == [c, a, b]
+    # Removing a provider deletes the rows. Adding afterwards still works.
+    execute(database, f"DELETE FROM catalog.tracks WHERE id = '{a}'")
+    browser.post(f"{one}/tracks", json={"track_ids": [tracks[3]]}, headers=who)
+    opened = browser.get(one, headers=who).json()
+    assert ([t["id"] for t in opened["tracks"]], opened["missing_count"]) == ([c, b, tracks[3]], 0)
+
+
+@pytest.mark.db
+def test_adding_at_the_same_time_keeps_every_track(connect: Connect, tracks: list[str]) -> None:
+    browser = connect()
+    who = bearer(register(browser))
+    one = f"{PLAYLISTS}/{new_playlist(browser, who, 'Busy').json()['id']}"
+
+    def add(track: str) -> int:
+        body = {"track_ids": [track]}
+        return browser.post(f"{one}/tracks", json=body, headers=who).status_code
+
+    with ThreadPoolExecutor(5) as pool:
+        assert set(pool.map(add, tracks)) == {200}
+    assert {t["id"] for t in browser.get(one, headers=who).json()["tracks"]} == set(tracks)
+
+
+@pytest.mark.db
+def test_playlists_have_limits(
+    connect: Connect, tracks: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("moodmusic_api.modules.library.service.MAX_PLAYLISTS", 1)
+    monkeypatch.setattr("moodmusic_api.modules.library.service.MAX_PLAYLIST_TRACKS", 2)
+    browser = connect()
+    who = bearer(register(browser))
+    one = f"{PLAYLISTS}/{new_playlist(browser, who, 'Only', tracks[:1]).json()['id']}"
+    second = new_playlist(browser, who, "Second")
+    assert (second.status_code, problem(second)) == (409, "conflict")
+    full = browser.post(f"{one}/tracks", json={"track_ids": tracks[1:3]}, headers=who)
+    assert (full.status_code, problem(full)) == (409, "conflict")
+    assert browser.get(one, headers=who).json()["track_count"] == 1
+
+
+@pytest.mark.db
+def test_only_the_owner_reaches_a_library(connect: Connect, tracks: list[str]) -> None:
+    owner, thief = connect(), connect()
+    who, other = bearer(register(owner)), bearer(register(thief, "other@example.com"))
+    a, b, *_ = tracks
+    mark(owner, who, a, "like")
+    save(owner, who, a)
+    one = f"{PLAYLISTS}/{new_playlist(owner, who, 'Mine', [a]).json()['id']}"
+    before = owner.get(one, headers=who).json()
+    requests = [
+        ("GET", one, None),
+        ("PATCH", one, {"name": "Stolen"}),
+        ("POST", f"{one}/tracks", {"track_ids": [b]}),
+        ("PUT", f"{one}/tracks/order", {"track_ids": [a]}),
+        ("DELETE", f"{one}/tracks/{a}", None),
+        ("DELETE", one, None),
+    ]
+    for method, path, body in requests:
+        assert thief.request(method, path, json=body, headers=other).status_code == 404
+        assert thief.request(method, path, json=body).status_code == 401
+    thief.delete(f"/api/v1/me/ratings/{a}", headers=other)
+    thief.delete(f"/api/v1/me/library/tracks/{a}", headers=other)
+    assert marks(thief, other) == NO_MARKS
+    assert thief.get(PLAYLISTS, headers=other).json()["items"] == []
+    assert marks(owner, who) == {"liked": [a], "disliked": [], "saved": [a]}
+    assert owner.get(one, headers=who).json() == before
+    for path in ("me/marks", "me/ratings?rating=like", "me/library/tracks", "playlists"):
+        assert thief.get(f"/api/v1/{path}").status_code == 401
+
+
 # ------------------------------------------------------------------ mood check-ins
 CHECKINS = "/api/v1/mood-checkins"
 CHECKIN = {
@@ -1042,7 +1286,7 @@ def test_a_deletion_can_be_cancelled(connect: Connect, database: str) -> None:
 
 
 @pytest.mark.db
-def test_purge_leaves_no_trace_of_the_user(connect: Connect, database: str) -> None:
+def test_purge_leaves_no_trace_of_the_user(connect: Connect, database: str, track: str) -> None:
     browser, other = connect(), connect()
     session = register(browser)
     who, user_id = bearer(session), session.json()["user"]["id"]
@@ -1051,6 +1295,9 @@ def test_purge_leaves_no_trace_of_the_user(connect: Connect, database: str) -> N
     check_in(browser, who)
     choose(browser, who, "mood_tracking", False)  # the check-ins wait for their own deletion
     start(browser, who, song_mbid=SONG)
+    mark(browser, who, track, "dislike")
+    save(browser, who, track)
+    playlist = new_playlist(browser, who, "Evenings", [track]).json()["id"]
     kept = bearer(register(other, "other@example.com"))
     rate(other, kept, "sad")
     delete_account(browser, who)
@@ -1065,7 +1312,7 @@ def test_purge_leaves_no_trace_of_the_user(connect: Connect, database: str) -> N
     )
     assert ("activity.song_mood_ratings",) in tables
     for (table,) in tables:
-        for trace in (user_id, "sam@example.com"):
+        for trace in (user_id, playlist, "sam@example.com"):
             found = execute(database, f"SELECT 1 FROM {table} t WHERE t::text LIKE '%{trace}%'")
             assert found == [], table
     done = execute(
@@ -1102,6 +1349,10 @@ EXPORTED = {
     "activity.song_mood_ratings": "song_mood_ratings",
     "identity.consents": "consents",
     "activity.plays": "plays",
+    "activity.track_ratings": "track_ratings",
+    "activity.feedback_events": "track_feedback",
+    "activity.library_tracks": "saved_tracks",
+    "activity.playlists": "playlists",
     "wellbeing.mood_checkins": "mood_checkins",
     "ops.data_requests": "privacy_requests",
 }
@@ -1121,6 +1372,9 @@ def test_export_contains_everything_of_this_user_only(
     choose(browser, who, "mood_tracking", False)
     start(browser, who, track_id=track)
     start(browser, who, song_mbid=SONG)
+    mark(browser, who, track, "like")
+    save(browser, who, track)
+    new_playlist(browser, who, "Evenings", [track])
     rate(other, bearer(register(other, "other@example.com")), "sad")
 
     response = browser.post("/api/v1/me/export", headers=who)
@@ -1141,6 +1395,16 @@ def test_export_contains_everything_of_this_user_only(
     ]
     [checkin] = export["mood_checkins"]
     assert (checkin["note"], checkin["valence"]) == ("Deadline tomorrow", -0.3172)
+    [liked], [saved], [playlist] = (
+        export[section] for section in ("track_ratings", "saved_tracks", "playlists")
+    )
+    assert (liked["title"], liked["rating"], saved["artist"]) == (
+        "Slow Harbour",
+        "like",
+        "Lumen Fields",
+    )
+    assert (playlist["name"], playlist["tracks"][0]["title"]) == ("Evenings", "Slow Harbour")
+    assert [event["type"] for event in export["track_feedback"]] == ["like", "save"]
     [rating] = export["song_mood_ratings"]
     assert (rating["song_mbid"], rating["title"], rating["mood"]) == (SONG, "Song", "calm")
     assert [s["end_reason"] for s in export["sign_ins"]] == ["account_deletion"] * 2 + [None]

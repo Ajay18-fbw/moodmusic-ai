@@ -6,6 +6,10 @@ import { WelcomePage } from "../features/account/WelcomePage";
 import { CheckInPage } from "../features/checkin/CheckInPage";
 import { PastCheckInsPage } from "../features/checkin/PastCheckInsPage";
 import { HistoryPage } from "../features/history/HistoryPage";
+import { LibraryLayout } from "../features/library/LibraryLayout";
+import { MarkedTracksPage } from "../features/library/MarkedTracksPage";
+import { PlaylistPage } from "../features/library/PlaylistPage";
+import { PlaylistsPage } from "../features/library/PlaylistsPage";
 import { AlbumPage } from "../features/music/AlbumPage";
 import { ArtistPage } from "../features/music/ArtistPage";
 import { MusicPage } from "../features/music/MusicPage";
@@ -43,6 +47,17 @@ export const routes: RouteObject[] = [
       { path: "check-in/past", element: <PastCheckInsPage /> },
       { path: "support", element: <SupportPage /> },
       { path: "history", element: <HistoryPage /> },
+      {
+        path: "library",
+        element: <LibraryLayout />,
+        children: [
+          { index: true, element: <MarkedTracksPage list="saved" /> },
+          { path: "liked", element: <MarkedTracksPage list="liked" /> },
+          { path: "not-for-me", element: <MarkedTracksPage list="disliked" /> },
+          { path: "playlists", element: <PlaylistsPage /> },
+        ],
+      },
+      { path: "library/playlists/:id", element: <PlaylistPage /> },
       { path: "welcome", element: <WelcomePage /> },
       { path: "settings", element: <SettingsPage /> },
       { path: "*", element: <NotFoundPage /> },

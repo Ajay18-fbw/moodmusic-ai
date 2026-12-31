@@ -52,10 +52,10 @@ describe("app shell", () => {
     renderAt("/");
 
     const rail = screen.getByRole("navigation", { name: "Sections" });
-    await user.click(within(rail).getByRole("link", { name: "Library" }));
+    await user.click(within(rail).getByRole("link", { name: "Insights" }));
 
-    expect(screen.getByRole("heading", { level: 1, name: "Library" })).toBeInTheDocument();
-    expect(screen.getByText("Not built yet · arrives in milestone M4")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Insights" })).toBeInTheDocument();
+    expect(screen.getByText("Not built yet · arrives in milestone M6")).toBeInTheDocument();
   });
 
   it("shows a not-found page for unknown addresses", () => {

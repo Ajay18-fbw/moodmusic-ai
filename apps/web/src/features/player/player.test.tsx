@@ -37,7 +37,7 @@ function answer(url: string): Answer {
     return { body: { items: [makeTrack("From Page Two")], next_cursor: null } };
   }
   if (path === "/browse/tracks" || path === "/search" || path.endsWith("/tracks")) {
-    return { body: { items: tracks, next_cursor: path === "/browse/tracks" ? "more" : null } };
+    return { body: { items: tracks, next_cursor: path === "/browse/tracks" && tracks.length > 0 ? "more" : null } };
   }
   if (path.startsWith("/artists/")) return { body: { id: "artist-1", name: "Lumen Fields" } };
   if (path.startsWith("/albums/")) {

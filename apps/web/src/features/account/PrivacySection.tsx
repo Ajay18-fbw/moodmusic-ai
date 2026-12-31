@@ -54,7 +54,7 @@ function DownloadData() {
     <div className="flex flex-col items-start gap-3">
       <h3 className="font-medium">Download my data</h3>
       <p className="max-w-prose text-fg-muted">
-        One file (JSON) with your profile, your privacy choices, your song ratings, your listening history, your mood check-ins, your sign-ins and your account&apos;s security events.
+        One file (JSON) with your profile, your privacy choices, your song ratings, your likes, saved tracks and playlists, your listening history, your mood check-ins, your sign-ins and your account&apos;s security events.
       </p>
       <button
         type="button"
@@ -101,7 +101,7 @@ function DeleteAccount({ onDeleted }: { onDeleted: (deletedAfter: string) => voi
     <div className="flex flex-col items-start gap-3">
       <h3 className="font-medium">Delete my account</h3>
       <p className="max-w-prose text-fg-muted">
-        This closes your account at once and signs you out everywhere. After 7 days, your profile, ratings, history,
+        This closes your account at once and signs you out everywhere. After 7 days, your profile, ratings, library, history,
         check-ins and sign-ins are deleted for good. Until then you can sign in to keep your account.
       </p>
       {isOpen ? (
