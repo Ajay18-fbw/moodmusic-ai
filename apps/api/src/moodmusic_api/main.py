@@ -28,6 +28,8 @@ from moodmusic_api.modules.identity.passwords import Passwords
 from moodmusic_api.modules.identity.router import auth_router, me_router
 from moodmusic_api.modules.identity.service import IdentityService
 from moodmusic_api.modules.ops.router import router as ops_router
+from moodmusic_api.modules.playback.history import HistoryService
+from moodmusic_api.modules.playback.history_router import router as history_router
 from moodmusic_api.modules.playback.router import router as playback_router
 from moodmusic_api.modules.playback.service import PlaybackService
 from moodmusic_api.modules.privacy.audit import AuditLog
@@ -99,11 +101,19 @@ def create_app(
             backoff=FailureBackoff(),
         )
         app.state.consents = ConsentService(engine=app.state.engine, audit=audit, limiter=limiter)
+        app.state.catalog = CatalogQueries(app.state.engine)
+        app.state.history = HistoryService(
+            engine=app.state.engine,
+            catalog=app.state.catalog,
+            songs=app.state.songs,
+            limiter=limiter,
+        )
         app.state.privacy = PrivacyService(
             engine=app.state.engine,
             identity=app.state.identity,
             consents=app.state.consents,
             ratings=app.state.song_moods,
+            plays=app.state.history,
             audit=audit,
             pseudonyms=pseudonyms,
             limiter=limiter,
@@ -118,7 +128,6 @@ def create_app(
             playback_providers["jamendo"] = JamendoPlaybackProvider(
                 jamendo_client, settings.jamendo_client_id
             )
-        app.state.catalog = CatalogQueries(app.state.engine)
         app.state.playback = PlaybackService(app.state.catalog, playback_providers)
         if settings.musicbrainz_contact is None:
             log.warning("musicbrainz.not_configured", missing="MM_MUSICBRAINZ_CONTACT")
@@ -159,6 +168,7 @@ def create_app(
         feedback_router,
         catalog_router,
         playback_router,
+        history_router,
     ):
         app.include_router(router, prefix=API_PREFIX)
     return app

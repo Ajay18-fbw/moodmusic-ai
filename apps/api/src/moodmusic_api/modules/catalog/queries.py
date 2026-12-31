@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from collections.abc import AsyncIterator, Iterable, Mapping
+from collections.abc import AsyncIterator, Collection, Iterable, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import date
@@ -234,6 +234,15 @@ class CatalogQueries:
                 .one_or_none()
             )
         return _to_track(row) if row else None
+
+    async def tracks(self, track_ids: Collection[UUID]) -> dict[UUID, TrackRow]:
+        """Those that are still in the catalogue, also if they cannot be played right now."""
+        async with self._read() as conn:
+            rows = await conn.execute(
+                text(f"{_SELECT} WHERE t.id = ANY(:ids) AND t.status = 'active'"),
+                {"ids": list(track_ids)},
+            )
+            return {row["id"]: _to_track(row) for row in rows.mappings()}
 
     async def artist(self, artist_id: UUID) -> NamedRef | None:
         async with self._read() as conn:

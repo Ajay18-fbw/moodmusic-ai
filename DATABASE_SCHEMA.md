@@ -307,7 +307,7 @@ CREATE TABLE catalog.ingestion_runs (
 - **Import stats:** `fetched` = `created` + `updated` + `unchanged` + `rejected` + `duplicates`. Also `deactivated`, `pages`, `licences` (accepted, by code), `rejections` (by reason; a track can have several), `rejected_licence_urls` and `error`.
 - **A stored track that no longer passes the rules** gets `track_sources.status = 'unavailable'`. It becomes active again if a later import accepts it. An import never changes `tracks.status`, which is our own decision.
 - **Genres and tags** from the provider use `source = 'provider'`. New tags get the category `instrument` or `other`, because Jamendo does not separate moods from themes. An import never changes the category of an existing tag.
-- **Removing a provider** deletes its sources, external IDs, and every track, album and artist nothing else uses, in one transaction. Genre and tag names stay as vocabulary, and past run reports stay as a record. **For M2:** tables that reference `catalog.tracks` (plays, library, playlists) must decide what happens to their rows, or removal will fail on the foreign key.
+- **Removing a provider** deletes its sources, external IDs, and every track, album and artist nothing else uses, in one transaction. Genre and tag names stay as vocabulary, and past run reports stay as a record. Plays of those tracks are deleted with them, because without the track they say nothing. The preview of the removal does not count them. **Still to decide:** library and playlists, or removal will fail on the foreign key.
 
 ### 4.1 Report songs (M1a, migration `0002_report_songs`)
 
@@ -508,7 +508,7 @@ CREATE TABLE wellbeing.daily_logs (
 
 ## 7. `activity` schema (plays, feedback, library)
 
-Built so far: `song_mood_ratings` (migration `0007_song_mood_ratings`).
+Built so far: `song_mood_ratings` (migration `0007_song_mood_ratings`) and `plays` (`0010_plays`). `listening_sessions` waits for recommendations: until a session has a goal, it can be read from gaps of 30 minutes between plays.
 
 ```sql
 -- One-tap mood of a report song (FR-REP-03). It describes the song, not the user (ADR-007).
@@ -542,26 +542,26 @@ ALTER TABLE wellbeing.mood_checkins
   ADD CONSTRAINT mood_checkins_session_fk FOREIGN KEY (session_id)
   REFERENCES activity.listening_sessions(id) ON DELETE SET NULL;
 
+-- Built (0010_plays). A play is of a catalogue track, or of a report song in YouTube's player.
 CREATE TABLE activity.plays (
-  id                      bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-  user_id                 uuid NOT NULL REFERENCES identity.users(id) ON DELETE CASCADE,
-  track_id                uuid NOT NULL REFERENCES catalog.tracks(id),
-  session_id              uuid REFERENCES activity.listening_sessions(id) ON DELETE SET NULL,
-  recommendation_item_id  bigint,                      -- FK to reco.recommendation_items (SET NULL)
-  source_provider         text NOT NULL,
-  started_at              timestamptz NOT NULL DEFAULT now(),
-  ended_at                timestamptz,
-  ms_played               integer NOT NULL DEFAULT 0 CHECK (ms_played >= 0),
-  track_duration_ms       integer NOT NULL CHECK (track_duration_ms > 0),
-  end_reason              text NOT NULL DEFAULT 'in_progress'
-                          CHECK (end_reason IN ('in_progress','completed','skipped','stopped','error')),
-  skipped_early           boolean GENERATED ALWAYS AS (end_reason = 'skipped' AND ms_played < 30000) STORED,
-  completed               boolean GENERATED ALWAYS AS (ms_played >= 0.8 * track_duration_ms) STORED,
-  data_origin             text NOT NULL DEFAULT 'real' CHECK (data_origin IN ('real','demo'))
+  id                 bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  user_id            uuid NOT NULL REFERENCES identity.users(id) ON DELETE CASCADE,
+  track_id           uuid REFERENCES catalog.tracks(id) ON DELETE CASCADE,
+  song_mbid          uuid REFERENCES catalog.report_songs(mbid),
+  source_provider    text NOT NULL,                    -- 'jamendo', 'youtube', …
+  started_at         timestamptz NOT NULL DEFAULT now(),
+  ended_at           timestamptz,
+  ms_played          integer CHECK (ms_played >= 0),   -- NULL for songs: not measured
+  track_duration_ms  integer CHECK (track_duration_ms > 0),
+  end_reason         text CHECK (end_reason IN ('completed','skipped','stopped','error')),  -- NULL: not known (yet)
+  completed          boolean NOT NULL GENERATED ALWAYS AS (coalesce(ms_played >= 0.8 * track_duration_ms, false)) STORED,
+  skipped_early      boolean NOT NULL GENERATED ALWAYS AS (coalesce(end_reason = 'skipped' AND ms_played < 30000, false)) STORED,
+  data_origin        text NOT NULL DEFAULT 'real' CHECK (data_origin IN ('real','demo')),
+  CHECK (num_nonnulls(track_id, song_mbid) = 1)        -- plus: only tracks have the measured columns
 );
-CREATE INDEX plays_user_time_idx ON activity.plays (user_id, started_at DESC);
-CREATE INDEX plays_track_idx     ON activity.plays (track_id);
-CREATE INDEX plays_reco_item_idx ON activity.plays (recommendation_item_id) WHERE recommendation_item_id IS NOT NULL;
+CREATE INDEX plays_user_idx  ON activity.plays (user_id, id DESC);
+CREATE INDEX plays_track_idx ON activity.plays (track_id);
+-- With recommendations (M5): recommendation_item_id, and session_id if sessions get a table.
 
 -- Append-only explicit feedback log (learning signal + audit of preference changes)
 CREATE TABLE activity.feedback_events (
@@ -801,7 +801,7 @@ Every table below is included in `POST /me/export` and is purged on account dele
 ## 11. Indexing and performance notes
 
 - **Hot paths:**
-  - user history: `plays (user_id, started_at DESC)`
+  - user history: `plays (user_id, id DESC)`
   - check-ins: `(user_id, created_at DESC)`
   - recommendation filters: `track_ratings` primary key, plus recent plays by user
   - search: GIN FTS + trigram

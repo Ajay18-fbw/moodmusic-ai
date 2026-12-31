@@ -1,8 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 
-import { apiGet, type SongVideosResponse } from "../../api/client";
+import { apiGet, apiPost, type SongVideosResponse } from "../../api/client";
 import { Icon } from "../../components/Icon";
+import { useSession } from "../account/session";
 import { usePlayer } from "../player/context";
 import { formatDuration } from "./format";
 
@@ -63,6 +64,13 @@ export function SongVideo({ mbid, title }: { mbid: string; title: string }) {
     // YouTube allows autoplay only while most of the player is on screen.
     if (currentId) frame.current?.scrollIntoView({ block: "center" });
   }, [currentId]);
+
+  const session = useSession();
+  const isListening = currentId !== undefined && session.status === "signed-in";
+  useEffect(() => {
+    // Once per opening, whichever video is chosen. Not being remembered must not stop the song.
+    if (isListening) apiPost("/plays", { song_mbid: mbid }).catch(() => undefined);
+  }, [isListening, mbid]);
 
   function open() {
     if (isMusicOn) player.toggle();

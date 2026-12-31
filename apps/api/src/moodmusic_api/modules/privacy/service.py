@@ -16,6 +16,7 @@ from moodmusic_api.core.ratelimit import Limit, RateLimiter
 from moodmusic_api.modules.feedback.service import OwnRating
 from moodmusic_api.modules.identity.consents import ConsentService
 from moodmusic_api.modules.identity.service import Client, IdentityService, SignedIn
+from moodmusic_api.modules.playback.history import PlayExport
 from moodmusic_api.modules.privacy import repository
 from moodmusic_api.modules.privacy.audit import AuditAction, AuditLog
 from moodmusic_api.modules.privacy.schemas import AccountExport
@@ -24,6 +25,10 @@ _EXPORT_PER_USER = Limit("export-user", 3, 24 * 3600)
 _PURGE_EVERY_SECONDS = 3600
 
 log = get_logger(__name__)
+
+
+class Plays(Protocol):
+    async def export(self, user_id: UUID) -> list[PlayExport]: ...
 
 
 class Ratings(Protocol):
@@ -38,6 +43,7 @@ class PrivacyService:
         identity: IdentityService,
         consents: ConsentService,
         ratings: Ratings,
+        plays: Plays,
         audit: AuditLog,
         pseudonyms: Pseudonyms,
         limiter: RateLimiter,
@@ -46,6 +52,7 @@ class PrivacyService:
         self._identity = identity
         self._consents = consents
         self._ratings = ratings
+        self._plays = plays
         self._audit = audit
         self._pseudonyms = pseudonyms
         self._limiter = limiter
@@ -56,6 +63,7 @@ class PrivacyService:
         self._limiter.check(_EXPORT_PER_USER, str(user_id))
         consents = await self._consents.history(user_id)
         ratings = await self._ratings.list_own(user_id)
+        plays = await self._plays.export(user_id)
         async with transaction(self._engine) as conn:
             await self._audit.record(conn, AuditAction.EXPORT_COMPLETED, user_id)
             requests = await repository.list_requests(conn, user_id)
@@ -67,6 +75,7 @@ class PrivacyService:
                 "sign_ins": sign_ins,
                 "consents": consents,
                 "song_mood_ratings": ratings,
+                "plays": plays,
                 "privacy_requests": requests,
                 "security_events": events,
             }

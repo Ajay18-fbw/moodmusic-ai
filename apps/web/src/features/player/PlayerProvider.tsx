@@ -6,6 +6,7 @@ import { artistNames } from "../music/Credit";
 import { type Player, PlayerContext } from "./context";
 import { currentItem, initialState, playerReducer } from "./queue";
 import { useMediaSession } from "./useMediaSession";
+import { usePlayLog } from "./usePlayLog";
 import { useShortcuts } from "./useShortcuts";
 
 const ADVANCE_AFTER_MS = 3000; // FR-PLY-07
@@ -47,6 +48,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const { queue, index, phase, message } = state;
   const current = currentItem(state);
   const upcoming = queue[index + 1] ?? null;
+  usePlayLog(audio, current, phase);
 
   // Event handlers and timers read the newest state through this ref.
   const latest = useRef({ index, phase, current, hasNext: upcoming !== null });

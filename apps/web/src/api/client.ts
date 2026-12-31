@@ -19,6 +19,10 @@ export type SongMood = components["schemas"]["SongMood"];
 export type SongMoodResponse = components["schemas"]["SongMoodResponse"];
 export type UserResponse = components["schemas"]["UserResponse"];
 export type SessionResponse = components["schemas"]["SessionResponse"];
+export type HistoryEntry = components["schemas"]["HistoryEntry"];
+export type HistoryResponse = components["schemas"]["HistoryResponse"];
+export type PlayReport = components["schemas"]["PlayReport"];
+export type PlayResponse = components["schemas"]["PlayResponse"];
 export type ConsentChoices = components["schemas"]["ConsentChoices"];
 export type ConsentResponse = components["schemas"]["ConsentResponse"];
 export type ConsentsResponse = components["schemas"]["ConsentsResponse"];
@@ -146,4 +150,15 @@ export async function apiPost<T>(path: string, body?: unknown): Promise<T> {
 
 export async function apiDelete<T>(path: string, body?: unknown): Promise<T> {
   return readJson<T>(await sendSignedIn(path, { ...optionalBody(body), method: "DELETE" }));
+}
+
+/** For requests that are answered without content. */
+export async function apiSend(
+  method: "PATCH" | "DELETE",
+  path: string,
+  body?: unknown,
+  init: RequestInit = {},
+): Promise<void> {
+  const response = await sendSignedIn(path, { ...init, ...optionalBody(body), method });
+  if (!response.ok) await readJson(response);
 }
