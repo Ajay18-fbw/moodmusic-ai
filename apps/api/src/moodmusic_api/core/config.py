@@ -65,6 +65,10 @@ class Settings(BaseSettings):
     jwt_previous_secret: SecretStr | None = None
     # Turns user IDs into pseudonyms in audit events. Required in staging and production.
     pseudonym_key: SecretStr | None = None
+    # Encrypts the notes of check-ins. Required in staging and production; without it, a local copy
+    # does not offer notes. A changed key without the old one here makes old notes unreadable.
+    notes_key: SecretStr | None = None
+    notes_previous_key: SecretStr | None = None
     # Where the browser opens the app, such as https://app.example. Cookie endpoints accept only
     # this origin. Required in staging and production; locally the Host header is used instead.
     app_origin: str | None = None
@@ -104,14 +108,16 @@ class Settings(BaseSettings):
     @model_validator(mode="after")
     def _production_needs_auth_settings(self) -> Settings:
         if self.is_production_like:
-            for name in ("jwt_secret", "pseudonym_key", "app_origin"):
+            for name in ("jwt_secret", "pseudonym_key", "notes_key", "app_origin"):
                 if getattr(self, name) is None:
                     raise ValueError(f"MM_{name.upper()} is required in staging and production")
             if not str(self.app_origin).startswith("https://"):
                 raise ValueError("MM_APP_ORIGIN must use https in staging and production")
         return self
 
-    @field_validator("jwt_secret", "jwt_previous_secret", "pseudonym_key")
+    @field_validator(
+        "jwt_secret", "jwt_previous_secret", "pseudonym_key", "notes_key", "notes_previous_key"
+    )
     @classmethod
     def _keys_are_long(cls, value: SecretStr | None) -> SecretStr | None:
         if value is not None and len(value.get_secret_value()) < 32:
@@ -138,6 +144,8 @@ class Settings(BaseSettings):
         "jwt_secret",
         "jwt_previous_secret",
         "pseudonym_key",
+        "notes_key",
+        "notes_previous_key",
         "app_origin",
         mode="before",
     )

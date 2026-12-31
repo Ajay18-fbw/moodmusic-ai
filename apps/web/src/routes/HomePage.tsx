@@ -13,7 +13,7 @@ function greeting(hour: number): string {
 }
 
 export function HomePage({ now = new Date() }: { now?: Date }) {
-  const upcoming = sections.filter((section) => !["/", "/discover"].includes(section.path));
+  const upcoming = sections.filter((section) => section.isPlanned);
 
   return (
     <div className="flex flex-col gap-10">
@@ -29,14 +29,23 @@ export function HomePage({ now = new Date() }: { now?: Date }) {
           </p>
           <SongSearchForm />
           <p className="max-w-prose rounded-2xl border border-line bg-surface px-4 py-3 text-sm text-fg-muted">
-            <span className="font-medium text-fg">Under construction.</span> Song search, reports, mood ratings and{" "}
+            <span className="font-medium text-fg">Under construction.</span> Song search, reports, mood ratings, check-ins and{" "}
             <Link to="/discover/music" className="text-tide underline">
               music you can play
             </Link>{" "}
             work now. Recommendations are still to come.
           </p>
         </div>
-        <MoodField />
+        <div className="flex flex-col gap-3">
+          <MoodField />
+          <Link
+            to="/check-in"
+            className="flex min-h-11 w-fit items-center gap-2 self-center rounded-xl border border-fg-muted/60 px-4 font-medium transition-colors hover:bg-raised"
+          >
+            <Icon name="checkin" />
+            How do you feel? Check in
+          </Link>
+        </div>
       </header>
 
       <section aria-labelledby="sections-heading" className="flex flex-col gap-4">

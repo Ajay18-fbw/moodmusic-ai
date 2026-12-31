@@ -34,6 +34,7 @@ OLD_SONG = "77777777-7777-4777-8777-777777777777"
 UNKNOWN_SONG = "99999999-9999-4999-8999-999999999999"
 UNREACHABLE = "postgresql+asyncpg://nobody:nothing@127.0.0.1:9/none"
 PASSWORD = "plum lantern gravel"
+NOTES_KEY = "test-notes-key-that-is-long-enough-too"
 SECRET = "test-signing-secret-that-is-long-enough"
 APP = {"Origin": "http://testserver", "X-Requested-With": "moodmusic"}
 RATING = f"/api/v1/songs/{SONG}/mood-rating"
@@ -48,6 +49,7 @@ def settings_for(url: str, **overrides: Any) -> Settings:
         "environment": Environment.TEST,
         "dev_open_catalogue": False,
         "jwt_secret": SecretStr(SECRET),
+        "notes_key": SecretStr(NOTES_KEY),
         "db_connect_timeout_seconds": 1.0,
     }
     return Settings(**(values | overrides), _env_file=None)
@@ -176,11 +178,12 @@ def test_default_hashes_are_argon2id_with_64_mib() -> None:
     assert asyncio.run(run()).startswith("$argon2id$v=19$m=65536,t=3,p=4$")
 
 
-@pytest.mark.parametrize("missing", ["jwt_secret", "pseudonym_key", "app_origin"])
+@pytest.mark.parametrize("missing", ["jwt_secret", "pseudonym_key", "notes_key", "app_origin"])
 def test_production_needs_every_auth_setting(missing: str) -> None:
     complete: dict[str, Any] = {
         "environment": Environment.PRODUCTION,
         "pseudonym_key": SecretStr("x" * 32),
+        "notes_key": SecretStr("x" * 32),
         "app_origin": "https://app.example",
     }
     settings_for(UNREACHABLE, **complete)
@@ -682,6 +685,281 @@ def test_plays_name_one_known_track_or_song(connect: Connect, track: str) -> Non
     assert report(browser, who, play, 1, "bored") == 422
 
 
+# ------------------------------------------------------------------ mood check-ins
+CHECKINS = "/api/v1/mood-checkins"
+CHECKIN = {
+    "valence": -0.3172,
+    "arousal": 0.5283,
+    "energy": 3,
+    "stress": 4,
+    "focus": 2,
+    "labels": ["tense", "restless", "tense"],
+    "note": "  Deadline tomorrow ",
+    "desired": {"goal": "focus", "valence": 0.2164, "arousal": -0.1395},
+    "activity": "studying",
+}
+NOTHING_WANTED = {"goal": None, "valence": None, "arousal": None}
+
+
+def check_in(browser: TestClient, who: dict[str, str], body: Any = CHECKIN) -> httpx.Response:
+    return browser.post(CHECKINS, json=body, headers=who)
+
+
+def checkins(browser: TestClient, who: dict[str, str], **params: Any) -> Any:
+    response = browser.get(CHECKINS, params=params, headers=who)
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def purge_checkins(browser: TestClient) -> int:
+    assert browser.portal is not None
+    return int(browser.portal.call(browser.app.state.privacy.purge_withdrawn_checkins))  # type: ignore[attr-defined]
+
+
+def delete_after(browser: TestClient, who: dict[str, str]) -> str | None:
+    listed = browser.get("/api/v1/me/consents", headers=who).json()["consents"]
+    assert [c["delete_after"] for c in listed[1:]] == [None, None]
+    due: str | None = listed[0]["delete_after"]
+    return due
+
+
+@pytest.mark.db
+def test_checkins_are_stored_only_with_consent(connect: Connect, database: str) -> None:
+    browser = connect()
+    who = bearer(register(browser))
+
+    def refused(response: httpx.Response) -> bool:
+        body = response.json()
+        return (response.status_code, problem(response), body["purpose"]) == (
+            403,
+            "consent-required",
+            "mood_tracking",
+        )
+
+    assert refused(check_in(browser, who))  # never asked
+    choose(browser, who, "mood_tracking", False)
+    assert refused(check_in(browser, who))
+    assert execute(database, "SELECT * FROM wellbeing.mood_checkins") == []
+
+    choose(browser, who, "mood_tracking", True)
+    saved = check_in(browser, who)
+    assert saved.status_code == 201
+    choose(browser, who, "mood_tracking", False)
+    one = f"{CHECKINS}/{saved.json()['id']}"
+    assert refused(check_in(browser, who))
+    assert refused(browser.patch(one, json={"note": "more"}, headers=who))
+    # What is already there can still be seen and deleted.
+    assert checkins(browser, who)["items"] == [saved.json()]
+    assert browser.delete(one, headers=who).status_code == 204
+
+
+@pytest.mark.db
+def test_a_checkin_can_be_read_corrected_and_deleted(connect: Connect, database: str) -> None:
+    browser = connect()
+    who = bearer(register(browser))
+    choose(browser, who, "mood_tracking", True)
+    saved = check_in(browser, who).json()
+    expected = CHECKIN | {"labels": ["tense", "restless"], "note": "Deadline tomorrow"}
+    assert {name: saved[name] for name in CHECKIN} == expected
+    one = f"{CHECKINS}/{saved['id']}"
+    assert browser.get(one, headers=who).json() == saved
+
+    [(stored,)] = execute(database, "SELECT note_ciphertext FROM wellbeing.mood_checkins")
+    assert b"Deadline" not in stored
+    changed = browser.patch(one, json={"valence": 0.5, "note": "Done"}, headers=who)
+    assert changed.json() == saved | {"valence": 0.5, "note": "Done"}
+    cleared = {"note": " ", "desired": None, "stress": None, "labels": []}
+    after = saved | {"valence": 0.5, "note": None, "stress": None, "labels": []}
+    assert browser.patch(one, json=cleared, headers=who).json() == after | {
+        "desired": NOTHING_WANTED
+    }
+    assert browser.patch(one, json={}, headers=who).status_code == 200
+
+    smallest = check_in(browser, who, {"valence": 0, "arousal": 0}).json()
+    assert (smallest["labels"], smallest["desired"]) == ([], NOTHING_WANTED)
+    assert browser.delete(one, headers=who).status_code == 204
+    assert browser.get(one, headers=who).status_code == 404
+    assert execute(database, "SELECT count(*) FROM wellbeing.mood_checkins") == [(1,)]
+    assert browser.delete("/api/v1/me/wellbeing", headers=who).status_code == 204
+    assert execute(database, "SELECT count(*) FROM wellbeing.mood_checkins") == [(0,)]
+
+
+@pytest.mark.parametrize(
+    "wrong",
+    [
+        {"valence": 1.01},
+        {"arousal": None},
+        {"stress": 6},
+        {"labels": ["depressed"]},
+        {"note": "x" * 501},
+        {"desired": {"goal": "sleep"}},
+        {"desired": {"valence": 0.1}},
+        {"activity": "driving"},
+        {"user_id": "someone"},
+    ],
+)
+def test_wrong_checkins_are_refused_without_echoing_them(wrong: dict[str, Any]) -> None:
+    with TestClient(app_for(UNREACHABLE)) as browser:
+        token = jwt.encode(
+            {
+                "sub": SONG,
+                "sid": SONG,
+                "role": "user",
+                "iss": "moodmusic-api",
+                "aud": "moodmusic-web",
+                "iat": datetime.now(UTC),
+                "exp": datetime.now(UTC) + timedelta(minutes=5),
+            },
+            SECRET,
+            headers={"kid": browser.app.state.access_tokens._signing_kid},  # type: ignore[attr-defined]
+        )
+        who = {"Authorization": f"Bearer {token}"}
+        for response in (
+            check_in(browser, who, CHECKIN | wrong),
+            browser.patch(f"{CHECKINS}/{SONG}", json=wrong, headers=who),
+        ):
+            assert response.status_code == 422
+            assert "depressed" not in response.text
+            assert "xxx" not in response.text
+
+
+@pytest.mark.db
+def test_checkins_page_and_filter_newest_first(connect: Connect, database: str) -> None:
+    browser = connect()
+    who = bearer(register(browser))
+    choose(browser, who, "mood_tracking", True)
+    ids = []
+    for _ in range(5):
+        ids.append(check_in(browser, who).json()["id"])
+        time.sleep(0.002)  # IDs are ordered by the millisecond
+    page = checkins(browser, who, limit=2)
+    seen = [item["id"] for item in page["items"]]
+    while page["next_cursor"]:
+        page = checkins(browser, who, limit=2, cursor=page["next_cursor"])
+        seen += [item["id"] for item in page["items"]]
+    assert seen == ids[::-1]
+
+    execute(
+        database,
+        "UPDATE wellbeing.mood_checkins SET created_at = '2026-01-02T10:00Z' "
+        f"WHERE id = '{ids[0]}'",
+    )
+    day = {"from": "2026-01-02T00:00:00+05:30", "to": "2026-01-03T00:00:00+05:30"}
+    assert [item["id"] for item in checkins(browser, who, **day)["items"]] == [ids[0]]
+    assert browser.get(CHECKINS, params={"from": "2026-01-02"}, headers=who).status_code == 422
+
+
+@pytest.mark.db
+def test_only_the_owner_reaches_checkins(connect: Connect) -> None:
+    owner, thief = connect(), connect()
+    who, other = bearer(register(owner)), bearer(register(thief, "other@example.com"))
+    for browser, person in ((owner, who), (thief, other)):
+        choose(browser, person, "mood_tracking", True)
+    saved = check_in(owner, who).json()
+    one = f"{CHECKINS}/{saved['id']}"
+    for method, body in (("GET", None), ("PATCH", {"valence": 1}), ("PATCH", {}), ("DELETE", None)):
+        assert thief.request(method, one, json=body, headers=other).status_code == 404
+        assert thief.request(method, one, json=body).status_code == 401
+    assert checkins(thief, other)["items"] == []
+    assert thief.delete("/api/v1/me/wellbeing", headers=other).status_code == 204
+    assert checkins(owner, who)["items"] == [saved]
+    for method, path in (("GET", CHECKINS), ("POST", CHECKINS), ("DELETE", "/api/v1/me/wellbeing")):
+        assert connect().request(method, path, json=CHECKIN).status_code == 401
+
+
+@pytest.mark.db
+def test_withdrawing_consent_deletes_checkins_after_thirty_days(
+    connect: Connect, database: str
+) -> None:
+    browser, other = connect(), connect()
+    who, kept = bearer(register(browser)), bearer(register(other, "other@example.com"))
+    choose(browser, who, "mood_tracking", False)  # nothing was ever kept, so nothing is due
+    assert delete_after(browser, who) is None
+    for person, headers in ((browser, who), (other, kept)):
+        choose(person, headers, "mood_tracking", True)
+        check_in(person, headers)
+
+    due = choose(browser, who, "mood_tracking", False).json()["delete_after"]
+    assert due == delete_after(browser, who)
+    left = datetime.fromisoformat(due) - datetime.now(UTC)
+    assert timedelta(days=29, hours=23) < left <= timedelta(days=30)
+    assert purge_checkins(browser) == 0
+
+    end_grace_period(database)
+    choose(browser, who, "mood_tracking", True)  # just in time
+    assert delete_after(browser, who) is None
+    assert purge_checkins(browser) == 0
+    assert len(checkins(browser, who)["items"]) == 1
+
+    finish_onboarding(browser, who, ALL_OFF)  # a no on the welcome screen counts as well
+    end_grace_period(database)
+    assert purge_checkins(browser) == 1
+    assert purge_checkins(browser) == 0
+    assert checkins(browser, who)["items"] == []
+    assert delete_after(browser, who) is None
+    assert len(checkins(other, kept)["items"]) == 1
+    statuses = execute(database, "SELECT status FROM ops.data_requests ORDER BY requested_at")
+    assert statuses == [("cancelled",), ("completed",)]
+
+
+@pytest.mark.db
+def test_notes_need_a_key_and_survive_its_rotation(database: str) -> None:
+    def visit(**settings: Any) -> tuple[bool, httpx.Response, Any]:
+        with TestClient(app_for(database, **settings)) as browser:
+            who = bearer(login(browser))
+            options = browser.get(f"{CHECKINS}/options", headers=who).json()
+            return options["can_save_notes"], check_in(browser, who), checkins(browser, who)
+
+    with TestClient(app_for(database)) as browser:
+        who = bearer(register(browser))
+        choose(browser, who, "mood_tracking", True)
+        first = check_in(browser, who).json()
+
+    def first_note(listed: Any) -> tuple[Any, bool]:
+        [item] = [item for item in listed["items"] if item["id"] == first["id"]]
+        return item["note"], item["is_note_unreadable"]
+
+    can_save, saved, listed = visit(notes_key=None)
+    assert (can_save, saved.status_code, first_note(listed)) == (False, 503, (None, True))
+    new = SecretStr("another-notes-key-that-is-long-enough")
+    can_save, saved, listed = visit(notes_key=new, notes_previous_key=SecretStr(NOTES_KEY))
+    assert (can_save, saved.status_code) == (True, 201)
+    assert first_note(listed) == ("Deadline tomorrow", False)
+    # A note moved to another check-in does not open there.
+    execute(
+        database,
+        "UPDATE wellbeing.mood_checkins SET (note_ciphertext, note_key_id) = (SELECT "
+        "note_ciphertext, note_key_id FROM wellbeing.mood_checkins "
+        f"WHERE id = '{saved.json()['id']}') WHERE id = '{first['id']}'",
+    )
+    assert first_note(visit(notes_key=new)[2]) == (None, True)
+
+
+@pytest.mark.db
+def test_no_checkin_value_reaches_the_logs(
+    database: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    with TestClient(app_for(database, log_level="DEBUG"), raise_server_exceptions=False) as browser:
+        who = bearer(register(browser))
+        check_in(browser, who)  # refused: no consent
+        choose(browser, who, "mood_tracking", True)
+        one = f"{CHECKINS}/{check_in(browser, who).json()['id']}"
+        browser.patch(one, json=CHECKIN, headers=who)
+        check_in(browser, who, CHECKIN | {"stress": 9})
+        checkins(browser, who)
+        execute(database, "ALTER TABLE wellbeing.mood_checkins RENAME COLUMN labels TO broken")
+        try:
+            assert check_in(browser, who).status_code == 500  # with a stack trace in the log
+        finally:
+            execute(database, "ALTER TABLE wellbeing.mood_checkins RENAME COLUMN broken TO labels")
+        browser.delete(one, headers=who)
+    logs = capsys.readouterr().out
+    assert "request.unhandled_error" in logs
+    assert "/mood-checkins/{checkin_id}" in logs
+    for value in ("0.3172", "0.5283", "0.2164", "0.1395", "Deadline", "restless", "studying"):
+        assert value not in logs
+
+
 # ------------------------------------------------------------------ deletion and export
 CANCEL = "/api/v1/auth/deletion/cancel"
 
@@ -770,6 +1048,8 @@ def test_purge_leaves_no_trace_of_the_user(connect: Connect, database: str) -> N
     who, user_id = bearer(session), session.json()["user"]["id"]
     rate(browser, who, "calm")
     choose(browser, who, "mood_tracking", True)
+    check_in(browser, who)
+    choose(browser, who, "mood_tracking", False)  # the check-ins wait for their own deletion
     start(browser, who, song_mbid=SONG)
     kept = bearer(register(other, "other@example.com"))
     rate(other, kept, "sad")
@@ -791,7 +1071,7 @@ def test_purge_leaves_no_trace_of_the_user(connect: Connect, database: str) -> N
     done = execute(
         database, "SELECT user_id, status, completed_at IS NOT NULL FROM ops.data_requests"
     )
-    assert done == [(None, "completed", True)]
+    assert done == [(None, "completed", True)] * 2
     last = execute(database, "SELECT action FROM ops.audit_events ORDER BY id DESC LIMIT 1")
     assert last == [("deletion_completed",)]
     assert other.get(REPORT, headers=kept).json()["your_mood_rating"] == "sad"
@@ -822,6 +1102,7 @@ EXPORTED = {
     "activity.song_mood_ratings": "song_mood_ratings",
     "identity.consents": "consents",
     "activity.plays": "plays",
+    "wellbeing.mood_checkins": "mood_checkins",
     "ops.data_requests": "privacy_requests",
 }
 
@@ -836,6 +1117,7 @@ def test_export_contains_everything_of_this_user_only(
     who = bearer(cancel(browser))
     rate(browser, who, "calm")
     choose(browser, who, "mood_tracking", True)
+    check_in(browser, who)
     choose(browser, who, "mood_tracking", False)
     start(browser, who, track_id=track)
     start(browser, who, song_mbid=SONG)
@@ -857,6 +1139,8 @@ def test_export_contains_everything_of_this_user_only(
         ("Slow Harbour", "Lumen Fields", "jamendo"),
         ("Song", "Singer", "youtube"),
     ]
+    [checkin] = export["mood_checkins"]
+    assert (checkin["note"], checkin["valence"]) == ("Deadline tomorrow", -0.3172)
     [rating] = export["song_mood_ratings"]
     assert (rating["song_mbid"], rating["title"], rating["mood"]) == (SONG, "Song", "calm")
     assert [s["end_reason"] for s in export["sign_ins"]] == ["account_deletion"] * 2 + [None]

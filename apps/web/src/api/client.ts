@@ -23,6 +23,11 @@ export type HistoryEntry = components["schemas"]["HistoryEntry"];
 export type HistoryResponse = components["schemas"]["HistoryResponse"];
 export type PlayReport = components["schemas"]["PlayReport"];
 export type PlayResponse = components["schemas"]["PlayResponse"];
+export type Checkin = components["schemas"]["Checkin"];
+export type CheckinRequest = components["schemas"]["CheckinRequest"];
+export type CheckinChange = components["schemas"]["CheckinChange"];
+export type CheckinOptions = components["schemas"]["CheckinOptions"];
+export type CheckinsResponse = components["schemas"]["CheckinsResponse"];
 export type ConsentChoices = components["schemas"]["ConsentChoices"];
 export type ConsentResponse = components["schemas"]["ConsentResponse"];
 export type ConsentsResponse = components["schemas"]["ConsentsResponse"];
@@ -142,6 +147,10 @@ function optionalBody(body: unknown): RequestInit {
 
 export async function apiPut<T>(path: string, body: unknown): Promise<T> {
   return readJson<T>(await sendSignedIn(path, { ...jsonBody(body), method: "PUT" }));
+}
+
+export async function apiPatch<T>(path: string, body: unknown): Promise<T> {
+  return readJson<T>(await sendSignedIn(path, { ...jsonBody(body), method: "PATCH" }));
 }
 
 export async function apiPost<T>(path: string, body?: unknown): Promise<T> {

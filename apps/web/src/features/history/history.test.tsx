@@ -110,6 +110,7 @@ describe("history page", () => {
       entry(4, { track: null, song: { mbid: MBID, title: "Famous Song", artist: "Star" }, ms_played: null, end_reason: null, completed: false }),
       entry(3, { ms_played: 12_000, end_reason: "skipped", completed: false }),
       entry(2, { track: null, ms_played: 60_000, end_reason: "stopped", completed: false }),
+      entry(5, { ms_played: 0, end_reason: null, completed: false }),
       entry(1, { started_at: "2026-12-28T12:00:00Z" }),
     ];
     const { container } = await open();
@@ -117,6 +118,7 @@ describe("history page", () => {
     expect(screen.getByText(/On YouTube/)).toBeInTheDocument();
     expect(screen.getByText(/Skipped after 0:12/)).toBeInTheDocument();
     expect(screen.getByText("A track that is no longer in the catalogue")).toBeInTheDocument();
+    expect(screen.getByText(/· Started/)).toBeInTheDocument();
     expect(screen.getByText(/· Finished/)).toBeInTheDocument();
     expect(within(screen.getByRole("main")).getAllByRole("heading", { level: 2 })).toHaveLength(2);
     await expectNoAxeViolations(container);

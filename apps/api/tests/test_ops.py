@@ -65,6 +65,7 @@ def test_docs_are_disabled_in_production() -> None:
         environment=Environment.PRODUCTION,
         jwt_secret=SecretStr("j" * 32),
         pseudonym_key=SecretStr("p" * 32),
+        notes_key=SecretStr("n" * 32),
         app_origin="https://app.example",
         log_json=True,
     )

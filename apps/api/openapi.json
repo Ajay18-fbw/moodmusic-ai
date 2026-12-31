@@ -18,6 +18,14 @@
             "title": "Exported At",
             "type": "string"
           },
+          "mood_checkins": {
+            "description": "With readable notes",
+            "items": {
+              "$ref": "#/components/schemas/Checkin"
+            },
+            "title": "Mood Checkins",
+            "type": "array"
+          },
           "plays": {
             "items": {
               "$ref": "#/components/schemas/ExportedPlay"
@@ -70,11 +78,25 @@
           "consents",
           "song_mood_ratings",
           "plays",
+          "mood_checkins",
           "privacy_requests",
           "security_events"
         ],
         "title": "AccountExport",
         "type": "object"
+      },
+      "Activity": {
+        "enum": [
+          "working",
+          "studying",
+          "commuting",
+          "exercising",
+          "relaxing",
+          "socialising",
+          "other"
+        ],
+        "title": "Activity",
+        "type": "string"
       },
       "Album": {
         "properties": {
@@ -202,6 +224,363 @@
         "title": "Attribution",
         "type": "object"
       },
+      "Checkin": {
+        "properties": {
+          "activity": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Activity"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "arousal": {
+            "title": "Arousal",
+            "type": "number"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "desired": {
+            "$ref": "#/components/schemas/Desired"
+          },
+          "energy": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Energy"
+          },
+          "focus": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Focus"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "is_note_unreadable": {
+            "description": "There is a note, but the key it was encrypted with is gone",
+            "title": "Is Note Unreadable",
+            "type": "boolean"
+          },
+          "labels": {
+            "items": {
+              "$ref": "#/components/schemas/MoodLabel"
+            },
+            "title": "Labels",
+            "type": "array"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "stress": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stress"
+          },
+          "valence": {
+            "title": "Valence",
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "created_at",
+          "valence",
+          "arousal",
+          "energy",
+          "stress",
+          "focus",
+          "labels",
+          "note",
+          "is_note_unreadable",
+          "desired",
+          "activity"
+        ],
+        "title": "Checkin",
+        "type": "object"
+      },
+      "CheckinChange": {
+        "additionalProperties": false,
+        "description": "Only the fields that are sent change. Null clears a field, where it can be empty.",
+        "properties": {
+          "activity": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Activity"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "arousal": {
+            "default": 0,
+            "maximum": 1.0,
+            "minimum": -1.0,
+            "title": "Arousal",
+            "type": "number"
+          },
+          "desired": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Desired"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "energy": {
+            "anyOf": [
+              {
+                "maximum": 5.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Energy"
+          },
+          "focus": {
+            "anyOf": [
+              {
+                "maximum": 5.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Focus"
+          },
+          "labels": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/MoodLabel"
+            },
+            "maxItems": 12,
+            "title": "Labels",
+            "type": "array"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "stress": {
+            "anyOf": [
+              {
+                "maximum": 5.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stress"
+          },
+          "valence": {
+            "default": 0,
+            "maximum": 1.0,
+            "minimum": -1.0,
+            "title": "Valence",
+            "type": "number"
+          }
+        },
+        "title": "CheckinChange",
+        "type": "object"
+      },
+      "CheckinOptions": {
+        "properties": {
+          "can_save_notes": {
+            "description": "False if the server has no key to encrypt notes with",
+            "title": "Can Save Notes",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "can_save_notes"
+        ],
+        "title": "CheckinOptions",
+        "type": "object"
+      },
+      "CheckinRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "activity": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Activity"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "arousal": {
+            "description": "Calm (-1) to full of energy (1)",
+            "maximum": 1.0,
+            "minimum": -1.0,
+            "title": "Arousal",
+            "type": "number"
+          },
+          "desired": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Desired"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "energy": {
+            "anyOf": [
+              {
+                "maximum": 5.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Energy"
+          },
+          "focus": {
+            "anyOf": [
+              {
+                "maximum": 5.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Focus"
+          },
+          "labels": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/MoodLabel"
+            },
+            "maxItems": 12,
+            "title": "Labels",
+            "type": "array"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Stored encrypted",
+            "title": "Note"
+          },
+          "stress": {
+            "anyOf": [
+              {
+                "maximum": 5.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stress"
+          },
+          "valence": {
+            "description": "Unpleasant (-1) to pleasant (1)",
+            "maximum": 1.0,
+            "minimum": -1.0,
+            "title": "Valence",
+            "type": "number"
+          }
+        },
+        "required": [
+          "valence",
+          "arousal"
+        ],
+        "title": "CheckinRequest",
+        "type": "object"
+      },
+      "CheckinsResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Checkin"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "title": "CheckinsResponse",
+        "type": "object"
+      },
       "ConsentChoices": {
         "additionalProperties": false,
         "description": "Every purpose must be answered. A no is recorded too.",
@@ -266,6 +645,19 @@
             "description": "Null if the user was never asked",
             "title": "Decided At"
           },
+          "delete_after": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "After a withdrawal: when the saved check-ins are deleted",
+            "title": "Delete After"
+          },
           "granted": {
             "title": "Granted",
             "type": "boolean"
@@ -277,7 +669,8 @@
         "required": [
           "purpose",
           "granted",
-          "decided_at"
+          "decided_at",
+          "delete_after"
         ],
         "title": "ConsentResponse",
         "type": "object"
@@ -338,6 +731,50 @@
           "grace_period_ends"
         ],
         "title": "DeletionResponse",
+        "type": "object"
+      },
+      "Desired": {
+        "additionalProperties": false,
+        "description": "What the user wants: a goal, a point on the Mood Field, or both.",
+        "properties": {
+          "arousal": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": -1.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Arousal"
+          },
+          "goal": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Goal"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "valence": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": -1.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valence"
+          }
+        },
+        "title": "Desired",
         "type": "object"
       },
       "EndReason": {
@@ -754,6 +1191,19 @@
         "title": "Freshness",
         "type": "string"
       },
+      "Goal": {
+        "enum": [
+          "focus",
+          "relax",
+          "energise",
+          "uplift",
+          "wind_down",
+          "match_mood",
+          "explore"
+        ],
+        "title": "Goal",
+        "type": "string"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -1054,6 +1504,24 @@
         ],
         "title": "MoodCount",
         "type": "object"
+      },
+      "MoodLabel": {
+        "enum": [
+          "calm",
+          "content",
+          "happy",
+          "excited",
+          "tense",
+          "stressed",
+          "sad",
+          "tired",
+          "bored",
+          "focused",
+          "restless",
+          "neutral"
+        ],
+        "title": "MoodLabel",
+        "type": "string"
       },
       "NoSongVideos": {
         "properties": {
@@ -3223,6 +3691,391 @@
         "summary": "Save the answers of the welcome screen",
         "tags": [
           "me"
+        ]
+      }
+    },
+    "/api/v1/me/wellbeing": {
+      "delete": {
+        "operationId": "delete_wellbeing_api_v1_me_wellbeing_delete",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Not signed in (problem details)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Delete all check-ins for good",
+        "tags": [
+          "mood"
+        ]
+      }
+    },
+    "/api/v1/mood-checkins": {
+      "get": {
+        "operationId": "list_checkins_api_v1_mood_checkins_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "From"
+            }
+          },
+          {
+            "description": "Not included",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Not included",
+              "title": "To"
+            }
+          },
+          {
+            "description": "From `next_cursor`",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "From `next_cursor`",
+              "title": "Cursor"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckinsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Not signed in (problem details)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "The user's check-ins, newest first",
+        "tags": [
+          "mood"
+        ]
+      },
+      "post": {
+        "operationId": "add_checkin_api_v1_mood_checkins_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckinRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Checkin"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Not signed in (problem details)"
+          },
+          "403": {
+            "description": "The user has not turned on `mood_tracking` (problem details)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "description": "Too many requests (problem details, with `Retry-After`)"
+          },
+          "503": {
+            "description": "A note was sent, but the server has no key to encrypt it with"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Keep a check-in",
+        "tags": [
+          "mood"
+        ]
+      }
+    },
+    "/api/v1/mood-checkins/options": {
+      "get": {
+        "operationId": "checkin_options_api_v1_mood_checkins_options_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckinOptions"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Not signed in (problem details)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "What a check-in can hold on this server",
+        "tags": [
+          "mood"
+        ]
+      }
+    },
+    "/api/v1/mood-checkins/{checkin_id}": {
+      "delete": {
+        "operationId": "delete_checkin_api_v1_mood_checkins__checkin_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "checkin_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Checkin Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Not signed in (problem details)"
+          },
+          "404": {
+            "description": "Not there, or not yours (problem details)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Delete one check-in for good",
+        "tags": [
+          "mood"
+        ]
+      },
+      "get": {
+        "operationId": "get_checkin_api_v1_mood_checkins__checkin_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "checkin_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Checkin Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Checkin"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Not signed in (problem details)"
+          },
+          "404": {
+            "description": "Not there, or not yours (problem details)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "One check-in",
+        "tags": [
+          "mood"
+        ]
+      },
+      "patch": {
+        "operationId": "change_checkin_api_v1_mood_checkins__checkin_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "checkin_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Checkin Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckinChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Checkin"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Not signed in (problem details)"
+          },
+          "403": {
+            "description": "The user has not turned on `mood_tracking` (problem details)"
+          },
+          "404": {
+            "description": "Not there, or not yours (problem details)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "description": "Too many requests (problem details, with `Retry-After`)"
+          },
+          "503": {
+            "description": "A note was sent, but the server has no key to encrypt it with"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Correct a check-in",
+        "tags": [
+          "mood"
         ]
       }
     },

@@ -2,19 +2,18 @@ import { type ReactNode, useState } from "react";
 import { Link, useLocation } from "react-router";
 
 import type { HistoryEntry } from "../../api/client";
+import { ConfirmDelete, QUIET_BUTTON } from "../../components/ConfirmDelete";
 import { Icon } from "../../components/Icon";
 import { useSession } from "../account/session";
 import { SignInLinks } from "../account/SignInLinks";
 import { Artwork } from "../music/Artwork";
 import { ArtistLinks, artistNames, Credit } from "../music/Credit";
 import { usePlayer } from "../player/context";
-import { formatDuration } from "../songs/format";
+import { formatDuration, formatTime, groupByDay } from "../songs/format";
 import { SongProblem } from "../songs/SongProblem";
 import { useDocumentTitle } from "../songs/useDocumentTitle";
 import { type HistoryFilter, useDeleteEntry, useDeleteHistory, useHistory } from "./api";
 
-const QUIET_BUTTON =
-  "min-h-11 w-fit rounded-xl border border-fg-muted/60 px-4 font-medium transition-colors hover:bg-raised disabled:opacity-60";
 const FIELD = "min-h-11 rounded-xl border border-fg-muted/60 bg-surface px-3 text-fg";
 const NO_FILTER: HistoryFilter = { outcome: "", fromDay: "", toDay: "" };
 
@@ -73,7 +72,7 @@ function History() {
       </p>
     );
   } else {
-    list = byDay(entries).map(({ day, items }) => (
+    list = groupByDay(entries, (entry) => entry.started_at).map(({ day, items }) => (
       <section key={day} aria-label={day} className="flex flex-col gap-1">
         <h2 className="font-display text-xl font-semibold">{day}</h2>
         <ul className="divide-y divide-line border-y border-line">
@@ -148,22 +147,12 @@ function Filters({ filter, onChange }: { filter: HistoryFilter; onChange: (filte
   );
 }
 
-function byDay(entries: readonly HistoryEntry[]): { day: string; items: HistoryEntry[] }[] {
-  const format = new Intl.DateTimeFormat(undefined, { dateStyle: "full" });
-  const days: { day: string; items: HistoryEntry[] }[] = [];
-  for (const entry of entries) {
-    const day = format.format(new Date(entry.started_at));
-    const last = days.at(-1);
-    if (last?.day === day) last.items.push(entry);
-    else days.push({ day, items: [entry] });
-  }
-  return days;
-}
-
 function outcome({ song, completed, end_reason, ms_played }: HistoryEntry): string {
   if (song) return "On YouTube";
   if (completed) return "Finished";
   if (end_reason === "error" && !ms_played) return "Did not play";
+  // The time heard arrives every 30 seconds and at the end.
+  if (end_reason === null && !ms_played) return "Started";
   const heard = formatDuration(ms_played ?? 0);
   return end_reason === "skipped" ? `Skipped after ${heard}` : `Heard ${heard}`;
 }
@@ -172,7 +161,7 @@ function Entry({ entry }: { entry: HistoryEntry }) {
   const player = usePlayer();
   const deletion = useDeleteEntry();
   const { track, song } = entry;
-  const time = new Intl.DateTimeFormat(undefined, { timeStyle: "short" }).format(new Date(entry.started_at));
+  const time = formatTime(entry.started_at);
   const title = track?.title ?? song?.title ?? "A track that is no longer in the catalogue";
 
   return (
@@ -240,36 +229,13 @@ function Entry({ entry }: { entry: HistoryEntry }) {
 }
 
 function DeleteAll() {
-  const [isAsking, setIsAsking] = useState(false);
   const deletion = useDeleteHistory();
-  if (!isAsking) {
-    return (
-      <button type="button" onClick={() => setIsAsking(true)} className={QUIET_BUTTON}>
-        Delete all history…
-      </button>
-    );
-  }
   return (
-    <div role="group" aria-label="Delete all history" className="flex flex-col gap-3">
-      <p>This deletes everything you ever played, not only what is shown here. It cannot be undone.</p>
-      <div className="flex flex-wrap gap-3">
-        <button
-          type="button"
-          onClick={() => deletion.mutate(undefined, { onSuccess: () => setIsAsking(false) })}
-          disabled={deletion.isPending}
-          className="min-h-11 rounded-xl border border-ember px-4 font-medium text-ember transition-colors hover:bg-raised disabled:opacity-60"
-        >
-          Delete everything
-        </button>
-        <button type="button" onClick={() => setIsAsking(false)} className={QUIET_BUTTON}>
-          Keep it
-        </button>
-      </div>
-      {deletion.isError && (
-        <p role="alert" className="text-sm text-ember">
-          Your history was not deleted. Try again.
-        </p>
-      )}
-    </div>
+    <ConfirmDelete
+      label="Delete all history"
+      warning="This deletes everything you ever played, not only what is shown here. It cannot be undone."
+      failure="Your history was not deleted. Try again."
+      deletion={deletion}
+    />
   );
 }

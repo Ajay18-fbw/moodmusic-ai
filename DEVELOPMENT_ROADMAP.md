@@ -138,7 +138,7 @@ flowchart LR
 - **One-tap song mood rating** and listener summary on reports (FR-REP-03, FR-REP-04), included in export and deletion.
 - `activity.plays`, listening sessions, history page with delete.
 - Test harnesses: **IDOR generator**, **deletion-completeness**, **log scrubbing**.
-- **Progress (2026-12-31):** register, login, refresh with reuse detection, logout, `GET /me`, the first audit events, and one-tap song mood ratings with the listener summary are written, API and web. Users can download their data (JSON v1) and delete their account with a 7-day grace period; tests check that both are complete. The welcome screen after sign-up asks for the three privacy choices, which can be changed in Settings; nothing reads them yet, because check-ins, insights and analytics do not exist. What a signed-in user plays is remembered, and the History page shows it with filters and delete. Still to do: preferences, the taste grid (needs mood data on tracks), listening sessions (with M5), and the optional Mood Field point on a rating (with the Mood Field component, M4). There is no password reset (P1).
+- **Progress (2026-12-31):** register, login, refresh with reuse detection, logout, `GET /me`, the first audit events, and one-tap song mood ratings with the listener summary are written, API and web. Users can download their data (JSON v1) and delete their account with a 7-day grace period; tests check that both are complete. The welcome screen after sign-up asks for the three privacy choices, which can be changed in Settings; the check-ins of M4 use the first one, and insights and analytics do not exist yet. What a signed-in user plays is remembered, and the History page shows it with filters and delete. Still to do: preferences, the taste grid (needs mood data on tracks), listening sessions (with M5), and the optional Mood Field point on a rating. There is no password reset (P1).
 
 **Exit:** auth E2E. Reuse-detection test. Deletion completeness passes. Export validates against its schema. A 3-person hallway test reaches first play in under 3 minutes.
 
@@ -162,6 +162,7 @@ flowchart LR
 - **Ephemeral mode.** Consent enforcement. Check-in history edit and delete. `DELETE /me/wellbeing`. Scheduled deletion on consent withdrawal.
 - Feedback endpoints and UI: like, dislike, save, "not for me" with reasons. `track_ratings`.
 - Library and playlists CRUD with reordering.
+- **Progress (2026-12-31):** the Mood Field picker, the check-in page with goal, target, scales and encrypted note, past check-ins with correct and delete, `DELETE /me/wellbeing`, the consent gate, and deletion 30 days after a withdrawal are written, API and web. Without consent nothing leaves the page; using an unsaved mood for one recommendation comes with recommendations (M5). Still to do: feedback, library, playlists, the daily log (P1), the usability test, a test with a real screen reader, and a professional review of the support page.
 
 **Exit:** median check-in ≤ 15 seconds (usability test). Consent-gate tests (granted, denied, withdrawn). Log-scrub tests on wellbeing payloads. Playlist reorder tests.
 

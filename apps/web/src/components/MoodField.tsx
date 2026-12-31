@@ -11,6 +11,15 @@ export function MoodField({ className = "" }: { className?: string }) {
       aria-label="Mood Field: pleasantness increases from left to right and energy from bottom to top."
       className={`relative isolate aspect-[4/3] overflow-hidden rounded-3xl border border-line bg-surface ${className}`}
     >
+      <MoodFieldArt />
+    </div>
+  );
+}
+
+/** Fills its positioned parent. Purely visual. */
+export function MoodFieldArt() {
+  return (
+    <>
       <div aria-hidden="true" className="absolute inset-[-15%] motion-safe:animate-drift">
         <div className="absolute top-0 right-0 size-3/5 rounded-full bg-mood-amber/45 blur-3xl" />
         <div className="absolute top-0 left-0 size-3/5 rounded-full bg-mood-rose/40 blur-3xl" />
@@ -37,6 +46,6 @@ export function MoodField({ className = "" }: { className?: string }) {
           More pleasant
         </span>
       </div>
-    </div>
+    </>
   );
 }

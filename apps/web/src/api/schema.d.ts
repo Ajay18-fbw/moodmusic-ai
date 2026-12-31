@@ -346,6 +346,77 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/wellbeing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete all check-ins for good */
+        delete: operations["delete_wellbeing_api_v1_me_wellbeing_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mood-checkins": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The user's check-ins, newest first */
+        get: operations["list_checkins_api_v1_mood_checkins_get"];
+        put?: never;
+        /** Keep a check-in */
+        post: operations["add_checkin_api_v1_mood_checkins_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mood-checkins/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What a check-in can hold on this server */
+        get: operations["checkin_options_api_v1_mood_checkins_options_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mood-checkins/{checkin_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One check-in */
+        get: operations["get_checkin_api_v1_mood_checkins__checkin_id__get"];
+        put?: never;
+        post?: never;
+        /** Delete one check-in for good */
+        delete: operations["delete_checkin_api_v1_mood_checkins__checkin_id__delete"];
+        options?: never;
+        head?: never;
+        /** Correct a check-in */
+        patch: operations["change_checkin_api_v1_mood_checkins__checkin_id__patch"];
+        trace?: never;
+    };
     "/api/v1/plays": {
         parameters: {
             query?: never;
@@ -590,6 +661,11 @@ export interface components {
              * Format: date-time
              */
             exported_at: string;
+            /**
+             * Mood Checkins
+             * @description With readable notes
+             */
+            mood_checkins: components["schemas"]["Checkin"][];
             /** Plays */
             plays: components["schemas"]["ExportedPlay"][];
             /** Privacy Requests */
@@ -608,6 +684,11 @@ export interface components {
             /** Song Mood Ratings */
             song_mood_ratings: components["schemas"]["ExportedSongMoodRating"][];
         };
+        /**
+         * Activity
+         * @enum {string}
+         */
+        Activity: "working" | "studying" | "commuting" | "exercising" | "relaxing" | "socialising" | "other";
         /** Album */
         Album: {
             artist: components["schemas"]["ArtistRef"] | null;
@@ -661,6 +742,117 @@ export interface components {
             /** Text */
             text: string;
         };
+        /** Checkin */
+        Checkin: {
+            activity: components["schemas"]["Activity"] | null;
+            /** Arousal */
+            arousal: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            desired: components["schemas"]["Desired"];
+            /** Energy */
+            energy: number | null;
+            /** Focus */
+            focus: number | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Is Note Unreadable
+             * @description There is a note, but the key it was encrypted with is gone
+             */
+            is_note_unreadable: boolean;
+            /** Labels */
+            labels: components["schemas"]["MoodLabel"][];
+            /** Note */
+            note: string | null;
+            /** Stress */
+            stress: number | null;
+            /** Valence */
+            valence: number;
+        };
+        /**
+         * CheckinChange
+         * @description Only the fields that are sent change. Null clears a field, where it can be empty.
+         */
+        CheckinChange: {
+            activity?: components["schemas"]["Activity"] | null;
+            /**
+             * Arousal
+             * @default 0
+             */
+            arousal: number;
+            desired?: components["schemas"]["Desired"] | null;
+            /** Energy */
+            energy?: number | null;
+            /** Focus */
+            focus?: number | null;
+            /**
+             * Labels
+             * @default []
+             */
+            labels: components["schemas"]["MoodLabel"][];
+            /** Note */
+            note?: string | null;
+            /** Stress */
+            stress?: number | null;
+            /**
+             * Valence
+             * @default 0
+             */
+            valence: number;
+        };
+        /** CheckinOptions */
+        CheckinOptions: {
+            /**
+             * Can Save Notes
+             * @description False if the server has no key to encrypt notes with
+             */
+            can_save_notes: boolean;
+        };
+        /** CheckinRequest */
+        CheckinRequest: {
+            activity?: components["schemas"]["Activity"] | null;
+            /**
+             * Arousal
+             * @description Calm (-1) to full of energy (1)
+             */
+            arousal: number;
+            desired?: components["schemas"]["Desired"] | null;
+            /** Energy */
+            energy?: number | null;
+            /** Focus */
+            focus?: number | null;
+            /**
+             * Labels
+             * @default []
+             */
+            labels: components["schemas"]["MoodLabel"][];
+            /**
+             * Note
+             * @description Stored encrypted
+             */
+            note?: string | null;
+            /** Stress */
+            stress?: number | null;
+            /**
+             * Valence
+             * @description Unpleasant (-1) to pleasant (1)
+             */
+            valence: number;
+        };
+        /** CheckinsResponse */
+        CheckinsResponse: {
+            /** Items */
+            items: components["schemas"]["Checkin"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
         /**
          * ConsentChoices
          * @description Every purpose must be answered. A no is recorded too.
@@ -691,6 +883,11 @@ export interface components {
              * @description Null if the user was never asked
              */
             decided_at: string | null;
+            /**
+             * Delete After
+             * @description After a withdrawal: when the saved check-ins are deleted
+             */
+            delete_after: string | null;
             /** Granted */
             granted: boolean;
             purpose: components["schemas"]["ConsentPurpose"];
@@ -724,6 +921,17 @@ export interface components {
              * @constant
              */
             status: "pending_deletion";
+        };
+        /**
+         * Desired
+         * @description What the user wants: a goal, a point on the Mood Field, or both.
+         */
+        Desired: {
+            /** Arousal */
+            arousal?: number | null;
+            goal?: components["schemas"]["Goal"] | null;
+            /** Valence */
+            valence?: number | null;
         };
         /**
          * EndReason
@@ -894,6 +1102,11 @@ export interface components {
          * @enum {string}
          */
         Freshness: "live" | "cached" | "stale";
+        /**
+         * Goal
+         * @enum {string}
+         */
+        Goal: "focus" | "relax" | "energise" | "uplift" | "wind_down" | "match_mood" | "explore";
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -1008,6 +1221,11 @@ export interface components {
             count: number;
             mood: components["schemas"]["SongMood"];
         };
+        /**
+         * MoodLabel
+         * @enum {string}
+         */
+        MoodLabel: "calm" | "content" | "happy" | "excited" | "tense" | "stressed" | "sad" | "tired" | "bored" | "focused" | "restless" | "neutral";
         /** NoSongVideos */
         NoSongVideos: {
             /**
@@ -2291,6 +2509,320 @@ export interface operations {
             };
             /** @description Too many attempts (problem details, with `Retry-After`) */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    delete_wellbeing_api_v1_me_wellbeing_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not signed in (problem details) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    list_checkins_api_v1_mood_checkins_get: {
+        parameters: {
+            query?: {
+                from?: string | null;
+                /** @description Not included */
+                to?: string | null;
+                /** @description From `next_cursor` */
+                cursor?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CheckinsResponse"];
+                };
+            };
+            /** @description Not signed in (problem details) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_checkin_api_v1_mood_checkins_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CheckinRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Checkin"];
+                };
+            };
+            /** @description Not signed in (problem details) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The user has not turned on `mood_tracking` (problem details) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Too many requests (problem details, with `Retry-After`) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A note was sent, but the server has no key to encrypt it with */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    checkin_options_api_v1_mood_checkins_options_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CheckinOptions"];
+                };
+            };
+            /** @description Not signed in (problem details) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_checkin_api_v1_mood_checkins__checkin_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                checkin_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Checkin"];
+                };
+            };
+            /** @description Not signed in (problem details) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not there, or not yours (problem details) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_checkin_api_v1_mood_checkins__checkin_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                checkin_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not signed in (problem details) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not there, or not yours (problem details) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    change_checkin_api_v1_mood_checkins__checkin_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                checkin_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CheckinChange"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Checkin"];
+                };
+            };
+            /** @description Not signed in (problem details) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The user has not turned on `mood_tracking` (problem details) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not there, or not yours (problem details) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Too many requests (problem details, with `Retry-After`) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A note was sent, but the server has no key to encrypt it with */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -10,6 +10,9 @@ HTMLMediaElement.prototype.play = () => Promise.resolve();
 HTMLMediaElement.prototype.pause = () => undefined;
 HTMLMediaElement.prototype.load = () => undefined;
 
+// jsdom has no pointer capture.
+Element.prototype.setPointerCapture = () => undefined;
+
 afterEach(() => {
   cleanup();
 });

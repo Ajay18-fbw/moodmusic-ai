@@ -94,6 +94,12 @@ class ForbiddenError(AppError):
     title = "Forbidden"
 
 
+class ConsentRequiredError(AppError):
+    problem_type = ProblemType.CONSENT_REQUIRED
+    status_code = 403
+    title = "Consent required"
+
+
 class EmailUnavailableError(AppError):
     problem_type = ProblemType.EMAIL_UNAVAILABLE
     status_code = 409

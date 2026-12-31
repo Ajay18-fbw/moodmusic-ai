@@ -97,10 +97,19 @@ class ConsentResponse(BaseModel):
     purpose: ConsentPurpose
     granted: bool
     decided_at: Annotated[datetime | None, Field(description="Null if the user was never asked")]
+    delete_after: Annotated[
+        datetime | None,
+        Field(description="After a withdrawal: when the saved check-ins are deleted"),
+    ]
 
     @classmethod
     def of(cls, state: ConsentState) -> ConsentResponse:
-        return cls(purpose=state.purpose, granted=state.granted, decided_at=state.decided_at)
+        return cls(
+            purpose=state.purpose,
+            granted=state.granted,
+            decided_at=state.decided_at,
+            delete_after=state.delete_after,
+        )
 
 
 class ConsentsResponse(BaseModel):

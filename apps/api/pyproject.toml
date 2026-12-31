@@ -19,6 +19,7 @@ dependencies = [
   "email-validator>=2.2",
   "tzdata>=2025.2",  # Windows has no time zone database, and slim Linux images lack old zone names
   "httpx>=0.28",
+  "cryptography>=45",
 ]
 
 [tool.uv.sources]
