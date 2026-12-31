@@ -11,6 +11,8 @@ export interface Section {
   /** Shown in the mobile bottom bar (PRD.md section 12.2: Home, Discover, Check-in, For You, Library). */
   inBottomBar: boolean;
   milestone: string;
+  /** Not built yet: its page says so. */
+  isPlanned?: boolean;
   summary: string;
 }
 
@@ -39,10 +41,11 @@ export const sections: readonly Section[] = [
     inBottomBar: true,
     milestone: "M4",
     summary:
-      "Place yourself on the Mood Field and choose a goal such as focus or wind down. Saving check-ins is always your choice; without consent nothing is stored.",
+      "Mark how you feel on the Mood Field and choose what you want, such as focus or wind down. Saving check-ins is your choice.",
   },
   {
     path: "/for-you",
+    isPlanned: true,
     label: "For You",
     icon: "foryou",
     inBottomBar: true,
@@ -52,6 +55,7 @@ export const sections: readonly Section[] = [
   },
   {
     path: "/library",
+    isPlanned: true,
     label: "Library",
     icon: "library",
     inBottomBar: true,
@@ -60,6 +64,7 @@ export const sections: readonly Section[] = [
   },
   {
     path: "/insights",
+    isPlanned: true,
     label: "Insights",
     icon: "insights",
     inBottomBar: false,

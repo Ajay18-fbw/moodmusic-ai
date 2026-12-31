@@ -57,7 +57,7 @@ MoodMusic AI processes **self-reported mood, stress, focus, energy and sleep dat
 | Brute force | Rate limits (API_SPECIFICATION §6) plus progressive back-off per account. No hard lockout, which would let attackers lock users out. |
 | Account enumeration | Login and reset are non-enumerating. **Registration in the MVP returns `409 email-unavailable`** (accepted low-severity risk, rate-limited). It becomes non-enumerating once email verification ships (P1). |
 | Access token | JWT HS256, 15-minute expiry, claims `sub`, `sid`, `role`, `iss`, `aud`, `iat`, `exp`. The signing key comes from the secret store, with a `kid` for rotation (two active keys during a rotation). |
-| Local development | Without `MM_JWT_SECRET` and `MM_PSEUDONYM_KEY` the API makes random keys at each start. Over plain http the cookie is not `Secure`. Staging and production refuse to start without the keys and an https `MM_APP_ORIGIN`. |
+| Local development | Without `MM_NOTES_KEY` a local copy offers no notes on check-ins, because a random key would make them unreadable after a restart. Without `MM_JWT_SECRET` and `MM_PSEUDONYM_KEY` the API makes random keys at each start. Over plain http the cookie is not `Secure`. Staging and production refuse to start without all three keys and an https `MM_APP_ORIGIN`. |
 | Refresh token | 256-bit random value, stored as SHA-256, 30-day expiry, **rotated on each use**. Reuse of a rotated token revokes the family and writes an audit record. The cookie is `HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth`. Absolute session lifetime is 90 days. |
 | CSRF | Cookie-based endpoints (`/auth/refresh`, `/auth/logout`) require SameSite=Strict, an Origin check and `X-Requested-With`. Everything else uses bearer tokens. |
 | Session invalidation | Password change or reset revokes all sessions. Account deletion revokes all sessions immediately. |
@@ -114,8 +114,8 @@ MoodMusic AI processes **self-reported mood, stress, focus, energy and sleep dat
 | At rest | Managed Postgres storage encryption, encrypted backups, server-side encryption on the object-storage bucket |
 | Field level | **AES-256-GCM** (`cryptography`) for `mood_checkins.note_ciphertext` and `companion.messages.content_ciphertext`. A 96-bit random nonce. **Associated data = `table:column:row_id:user_id`**, which binds each ciphertext to its row and owner so it cannot be swapped. |
 | Why not numeric mood values? | Field-encrypting numbers would make trend queries impossible inside the database. They are protected by access control (restricted schema/role), storage encryption, minimisation and the no-admin-access rule. This trade-off is recorded in the DPIA. |
-| Keys | A key ring with `key_id` → key, loaded from the secret store (or a KMS if the platform offers one). There is a separate **HMAC key** for pseudonymous references (`actor_ref`, `subject_ref`, `user_ref` in logs). |
-| Rotation | New writes use the newest key. A background job re-encrypts old rows. Old keys are retired once nothing references them. JWT signing keys rotate with an overlap window. |
+| Keys | A key ring with `key_id` → key, loaded from the secret store (or a KMS if the platform offers one). For notes: `MM_NOTES_KEY`, and `MM_NOTES_PREVIOUS_KEY` to read older ones; the AES key is derived from it with HKDF-SHA-256. **Losing the key makes the notes unreadable**, so it needs its own backup, apart from the database backups. There is a separate **HMAC key** for pseudonymous references (`actor_ref`, `subject_ref`, `user_ref` in logs). |
+| Rotation | New writes use the newest key. A background job re-encrypts old rows (not built yet, so the previous key must stay configured). Old keys are retired once nothing references them. JWT signing keys rotate with an overlap window. |
 | Secrets in the repository | Forbidden. Enforced by gitleaks in CI and a pre-commit hook. `.env.example` contains variable names only. |
 
 ---
@@ -164,7 +164,7 @@ The retention schedule is in [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md) §10, and 
 
 - **Application logs** (structlog JSON): request ID, route template (not the raw path with IDs), status, latency, `user_ref` (HMAC), and error class.
 - **Never logged:** passwords, tokens, cookies, email addresses, mood values, notes, companion message content, or full request bodies of sensitive endpoints.
-- A **scrubbing processor** redacts known sensitive keys and patterns. A test sends sensitive payloads through every wellbeing endpoint and asserts that the captured logs contain none of the values.
+- A **scrubbing processor** redacts known sensitive keys and patterns. Database errors are logged without their parameters. A test sends sensitive payloads through every wellbeing endpoint and asserts that the captured logs contain none of the values.
 - **Audit events** (`ops.audit_events`): login success and failure, refresh-token reuse, password change, consent change, export, deletion lifecycle, and admin metrics access. Retained for 12 months under a pseudonymous `actor_ref`.
 - **Alerting (beta):** a spike in login failures, refresh-reuse detections, 5xx rate above 2%, provider circuit breaker open, or job failures.
 
@@ -214,7 +214,7 @@ The retention schedule is in [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md) §10, and 
 
 - **Positioning:** a general music and wellness-adjacent product, **not a medical device**. Regulators generally classify software by its intended purpose and the claims made for it, so all copy avoids diagnostic, treatment or disease claims (PRD §12.4). Legal review before public launch.
 - **No diagnosis or clinical instruments.** No PHQ-9, GAD-7 or similar. No risk scoring of users.
-- **Support link:** a static, always-visible "Need support?" link on wellbeing pages, pointing to a region-configurable resources page with reviewed content. **No automated distress detection in the MVP.** That would be quasi-clinical behaviour and would need expert design.
+- **Support link:** a static, always-visible "Need support?" link on wellbeing pages, pointing to a region-configurable resources page with reviewed content. The page exists (`apps/web/src/features/support/resources.ts`); its numbers were checked against official pages on 2026-12-31, but **no professional has reviewed it yet**, which must happen before the beta. **No automated distress detection in the MVP.** That would be quasi-clinical behaviour and would need expert design.
 - **Language guidelines** are binding and linted (PRD §12.4).
 - **Age:** 18+ during the beta (PRD Q4).
 - **Companion (V2):** a crisis-language protocol, combining provider safety behaviour with a reviewed keyword and intent check, responds with supportive, non-clinical text and resources, and stops music advice for that turn. The companion never claims to be a therapist or to treat anything. These conversations are not used for analytics.

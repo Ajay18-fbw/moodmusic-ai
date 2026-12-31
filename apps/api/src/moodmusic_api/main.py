@@ -15,6 +15,7 @@ from fastapi import FastAPI
 from moodmusic_api.core.access_tokens import AccessTokens, Pseudonyms
 from moodmusic_api.core.config import Settings, get_settings
 from moodmusic_api.core.db import create_engine
+from moodmusic_api.core.encryption import FieldCipher
 from moodmusic_api.core.errors import register_exception_handlers
 from moodmusic_api.core.logging import configure_logging, get_logger
 from moodmusic_api.core.middleware import RequestContextMiddleware
@@ -27,6 +28,8 @@ from moodmusic_api.modules.identity.consents import ConsentService
 from moodmusic_api.modules.identity.passwords import Passwords
 from moodmusic_api.modules.identity.router import auth_router, me_router
 from moodmusic_api.modules.identity.service import IdentityService
+from moodmusic_api.modules.mood.router import router as mood_router
+from moodmusic_api.modules.mood.service import MoodService
 from moodmusic_api.modules.ops.router import router as ops_router
 from moodmusic_api.modules.playback.history import HistoryService
 from moodmusic_api.modules.playback.history_router import router as history_router
@@ -35,6 +38,7 @@ from moodmusic_api.modules.playback.service import PlaybackService
 from moodmusic_api.modules.privacy.audit import AuditLog
 from moodmusic_api.modules.privacy.router import router as privacy_router
 from moodmusic_api.modules.privacy.service import PrivacyService
+from moodmusic_api.modules.privacy.withdrawal import CheckinWithdrawal
 from moodmusic_api.modules.songs.repository import SongRepository
 from moodmusic_api.modules.songs.router import router as songs_router
 from moodmusic_api.modules.songs.service import SongService
@@ -100,7 +104,20 @@ def create_app(
             limiter=limiter,
             backoff=FailureBackoff(),
         )
-        app.state.consents = ConsentService(engine=app.state.engine, audit=audit, limiter=limiter)
+        app.state.consents = ConsentService(
+            engine=app.state.engine,
+            audit=audit,
+            withdrawal=CheckinWithdrawal(pseudonyms),
+            limiter=limiter,
+        )
+        if settings.notes_key is None:
+            log.warning("notes.not_configured", missing="MM_NOTES_KEY")
+        app.state.mood = MoodService(
+            engine=app.state.engine,
+            consents=app.state.consents,
+            cipher=FieldCipher.from_settings(settings),
+            limiter=limiter,
+        )
         app.state.catalog = CatalogQueries(app.state.engine)
         app.state.history = HistoryService(
             engine=app.state.engine,
@@ -114,6 +131,7 @@ def create_app(
             consents=app.state.consents,
             ratings=app.state.song_moods,
             plays=app.state.history,
+            checkins=app.state.mood,
             audit=audit,
             pseudonyms=pseudonyms,
             limiter=limiter,
@@ -169,6 +187,7 @@ def create_app(
         catalog_router,
         playback_router,
         history_router,
+        mood_router,
     ):
         app.include_router(router, prefix=API_PREFIX)
     return app

@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from moodmusic_api.modules.feedback.service import SongMood
 from moodmusic_api.modules.identity.passwords import MAX_LENGTH
+from moodmusic_api.modules.mood.schemas import Checkin
 
 EXPORT_SCHEMA_PATH = "/schemas/export-v1.json"
 
@@ -100,5 +101,6 @@ class AccountExport(_Exported):
     ]
     song_mood_ratings: list[ExportedSongMoodRating]
     plays: list[ExportedPlay]
+    mood_checkins: Annotated[list[Checkin], Field(description="With readable notes")]
     privacy_requests: list[ExportedPrivacyRequest]
     security_events: list[ExportedSecurityEvent]

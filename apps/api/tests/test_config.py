@@ -20,6 +20,7 @@ def test_reads_prefixed_environment_variables(monkeypatch: pytest.MonkeyPatch) -
     monkeypatch.setenv("MM_GIT_SHA", "  ")
     monkeypatch.setenv("MM_JWT_SECRET", "j" * 32)
     monkeypatch.setenv("MM_PSEUDONYM_KEY", "p" * 32)
+    monkeypatch.setenv("MM_NOTES_KEY", "n" * 32)
     monkeypatch.setenv("MM_APP_ORIGIN", "https://app.example")
     settings = Settings(_env_file=None)  # type: ignore[call-arg]
     assert settings.environment is Environment.STAGING

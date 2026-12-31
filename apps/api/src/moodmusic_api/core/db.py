@@ -24,6 +24,7 @@ def create_engine(settings: Settings) -> AsyncEngine:
         settings.database_url.get_secret_value(),
         pool_size=settings.db_pool_size,
         pool_pre_ping=True,
+        hide_parameters=True,  # they can hold emails and mood values, and errors are logged
         connect_args={"timeout": settings.db_connect_timeout_seconds},
     )
 

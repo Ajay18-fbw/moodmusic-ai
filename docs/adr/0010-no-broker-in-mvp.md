@@ -31,3 +31,5 @@ User-triggered work that takes seconds, such as exports, is queued as a row (`op
 ## Update (2026-12-27)
 
 The scheduler container does not exist yet, but accounts must be deleted on time. Until it does, the API process runs the account purge at start and every hour. It is idempotent and takes row locks, so moving it to the scheduler later only needs a CLI command. Exports are small enough to build within the request, so they are not queued.
+
+The same loop deletes the check-ins of users who withdrew the consent to keep them 30 days earlier (2026-12-31).

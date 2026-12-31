@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
+from enum import StrEnum
 from uuid import UUID
 
 import sqlalchemy as sa
@@ -27,6 +28,11 @@ _requests = sa.Table(
 )
 
 
+class RequestType(StrEnum):
+    DELETION = "deletion"  # the whole account
+    WELLBEING_DELETION = "wellbeing_deletion"  # only the check-ins
+
+
 @dataclass(frozen=True, slots=True)
 class DataRequest:
     type: str
@@ -36,38 +42,57 @@ class DataRequest:
     completed_at: datetime | None
 
 
-async def add_deletion(
-    conn: AsyncConnection, *, user_id: UUID, subject_ref: str, scheduled_for: datetime
+async def add_request(
+    conn: AsyncConnection,
+    kind: RequestType,
+    *,
+    user_id: UUID,
+    subject_ref: str,
+    scheduled_for: datetime,
 ) -> None:
     await conn.execute(
         sa.insert(_requests).values(
             id=uuid7(),
             user_id=user_id,
             subject_ref=subject_ref,
-            type="deletion",
+            type=kind.value,
             status="pending",
             scheduled_for=scheduled_for,
         )
     )
 
 
-async def close_deletion(conn: AsyncConnection, user_id: UUID, status: str) -> None:
+async def close_request(
+    conn: AsyncConnection, kind: RequestType, user_id: UUID, *, status: str
+) -> bool:
+    """False if nothing was pending."""
     c = _requests.c
-    await conn.execute(
+    result = await conn.execute(
         sa.update(_requests)
-        .where(c.user_id == user_id, c.type == "deletion", c.status == "pending")
+        .where(c.user_id == user_id, c.type == kind.value, c.status == "pending")
         .values(status=status, completed_at=sa.func.now())
     )
+    return result.rowcount == 1
 
 
-async def users_due_for_deletion(conn: AsyncConnection) -> Sequence[UUID]:
+async def pending_until(conn: AsyncConnection, kind: RequestType, user_id: UUID) -> datetime | None:
+    c = _requests.c
+    due: datetime | None = await conn.scalar(
+        sa.select(c.scheduled_for).where(
+            c.user_id == user_id, c.type == kind.value, c.status == "pending"
+        )
+    )
+    return due
+
+
+async def users_due(conn: AsyncConnection, kind: RequestType) -> Sequence[UUID]:
     c = _requests.c
     return (
         (
             await conn.execute(
                 sa.select(c.user_id)
                 .where(
-                    c.type == "deletion",
+                    c.type == kind.value,
                     c.status == "pending",
                     c.scheduled_for <= sa.func.now(),
                     c.user_id.is_not(None),

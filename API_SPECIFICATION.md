@@ -193,7 +193,9 @@ Mainstream songs identified through MusicBrainz ([ADR-011](docs/adr/0011-song-re
 |---|---|---|---|---|
 | POST | `/mood-checkins` | C(mood_tracking) | MVP | Store a check-in |
 | GET | `/mood-checkins?from=&to=&cursor=` | U | MVP | List own check-ins |
-| GET / PATCH / DELETE | `/mood-checkins/{id}` | U | MVP | Read, edit or hard-delete one check-in |
+| GET / DELETE | `/mood-checkins/{id}` | U | MVP | Read or hard-delete one check-in |
+| PATCH | `/mood-checkins/{id}` | C(mood_tracking) | MVP | Correct a check-in |
+| GET | `/mood-checkins/options` | U | MVP | Whether this server can save notes |
 | PUT | `/daily-logs/{local_date}` | C(mood_tracking) | P1 | Upsert the daily sleep, energy and focus log |
 | GET | `/daily-logs?from=&to=` | U | P1 | List |
 | DELETE | `/daily-logs/{local_date}` | U | P1 | Hard delete |
@@ -384,8 +386,13 @@ The other shape is `{"kind": "unavailable", "reason": "source_removed" | "provid
   "activity": "studying"
 }
 // 201
-{ "id": "0193f2b0-…", "created_at": "2026-12-20T18:09:40Z", "kind": "standalone" }
+{ "id": "0193f2b0-…", "created_at": "2026-12-20T18:09:40Z", "is_note_unreadable": false, …all fields above }
 ```
+
+- Only `valence` and `arousal` are required. `desired` holds a goal, a point (both values), or both.
+- `PATCH` changes only the fields that are sent. Null clears a field, except for `valence` and `arousal`; `desired` is replaced as a whole. It stores something new, so it needs the consent as well. Reading and deleting do not.
+- `GET /mood-checkins` answers with `items` in this shape, newest first, and `next_cursor`. `from` and `to` need a time zone; `to` is not included.
+- Notes are encrypted with `MM_NOTES_KEY`. Without it, `options` answers `{"can_save_notes": false}` and a check-in with a note gets **503**. If the key of an old note is gone, `note` is null and `is_note_unreadable` is true.
 
 Without `mood_tracking` consent this returns **403** `consent-required` (`purpose: "mood_tracking"`). The client should then send the mood **inline** in `POST /recommendations` (ephemeral mode, below).
 
@@ -502,16 +509,16 @@ With too little data: `"trends_available": false`, and a card with `"code": "nee
 ```json
 // GET /api/v1/me/consents
 { "policy_version": "privacy-2026-12",
-  "consents": [{ "purpose": "mood_tracking", "granted": false, "decided_at": null }, …] }
+  "consents": [{ "purpose": "mood_tracking", "granted": false, "decided_at": null, "delete_after": null }, …] }
 // PUT /api/v1/me/consents/mood_tracking   body: { "granted": true }   → 200
-{ "purpose": "mood_tracking", "granted": true, "decided_at": "2026-12-30T08:00:00Z" }
+{ "purpose": "mood_tracking", "granted": true, "decided_at": "2026-12-30T08:00:00Z", "delete_after": null }
 // POST /api/v1/me/onboarding   → 200, the user with "onboarding_completed": true
 { "consents": { "mood_tracking": false, "wellbeing_insights": false, "product_analytics": false } }
 ```
 
 - `decided_at: null` means that the user was never asked, which counts as no.
 - The welcome screen must send all three answers, so that each no is recorded. V2 and research purposes are refused with 422 until users are asked about them.
-- **With check-ins (M4):** withdrawing `mood_tracking` also answers with `effects`: `collection_stopped`, and the `scheduled_deletion` of stored check-ins with its date.
+- Withdrawing `mood_tracking` stops the storing at once, and `delete_after` says when the stored check-ins will be deleted (30 days later). Granting it again before then keeps them. For the other purposes `delete_after` is always null.
 
 ### 5.11 Export and deletion
 
@@ -525,6 +532,7 @@ With too little data: `"trends_available": false`, and a card with `"code": "nee
   "song_mood_ratings": [{ "song_mbid": "…", "title": "…", "artist": "…", "mood": "calm",
                           "rated_at": "…", "changed_at": "…" }],
   "plays": [{ "title": "…", "artist": "…", "source": "jamendo", "started_at": "…", "ms_played": 12000, … }],
+  "mood_checkins": [{ …as in §5.5, with readable notes }],
   "privacy_requests": [], "security_events": [{ "action": "login_success", "happened_at": "…" }] }
 
 // DELETE /api/v1/me   body: { "password": "…" }   → 202, clears the cookie
@@ -623,7 +631,7 @@ At most 5 videos, all open to embedding. A matching title and length come first,
 
 ## 6. Rate limits
 
-These are in-process for the MVP's single instance and become Redis-backed when scaled. A 429 carries `Retry-After`; `RateLimit-*` headers (IETF draft) are not sent yet. **Built so far:** login, register, refresh, song mood ratings, plays, export, consent changes and the password check of `DELETE /me`. Behind a reverse proxy, run uvicorn with `--proxy-headers` and `--forwarded-allow-ips`, or all users share one IP.
+These are in-process for the MVP's single instance and become Redis-backed when scaled. A 429 carries `Retry-After`; `RateLimit-*` headers (IETF draft) are not sent yet. **Built so far:** login, register, refresh, song mood ratings, plays, check-ins, export, consent changes and the password check of `DELETE /me`. Behind a reverse proxy, run uvicorn with `--proxy-headers` and `--forwarded-allow-ips`, or all users share one IP.
 
 | Scope | Limit |
 |---|---|
@@ -634,6 +642,7 @@ These are in-process for the MVP's single instance and become Redis-backed when 
 | `POST /recommendations` | 30/min per user |
 | `GET /search` | 60/min per user |
 | `POST /feedback`, song mood ratings, `POST /plays`, `PATCH /plays/*` | 240/min per user |
+| `POST /mood-checkins`, `PATCH /mood-checkins/*` | 60/min per user |
 | `POST /me/export` | 3/day per user |
 | `PUT /me/consents/*`, `POST /me/onboarding` | 30/min per user |
 | `DELETE /me` | 5/min per user, and the growing waits of login |

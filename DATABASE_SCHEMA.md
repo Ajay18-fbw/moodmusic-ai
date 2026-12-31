@@ -462,31 +462,34 @@ CREATE UNIQUE INDEX matrix_builds_one_current ON intel.matrix_builds (embedding_
 ## 6. `wellbeing` schema (sensitive: restricted DB role)
 
 ```sql
+-- Built (0011_mood_checkins)
 CREATE TABLE wellbeing.mood_checkins (
-  id                uuid PRIMARY KEY,
+  id                uuid PRIMARY KEY,                  -- UUIDv7, so ordered by time
   user_id           uuid NOT NULL REFERENCES identity.users(id) ON DELETE CASCADE,
-  kind              text NOT NULL DEFAULT 'standalone' CHECK (kind IN ('standalone','pre_session','post_session')),
-  valence           real NOT NULL CHECK (valence BETWEEN -1 AND 1),
-  arousal           real NOT NULL CHECK (arousal BETWEEN -1 AND 1),
+  valence           double precision NOT NULL CHECK (valence BETWEEN -1 AND 1),
+  arousal           double precision NOT NULL CHECK (arousal BETWEEN -1 AND 1),
   energy            smallint CHECK (energy BETWEEN 1 AND 5),
   stress            smallint CHECK (stress BETWEEN 1 AND 5),
   focus             smallint CHECK (focus  BETWEEN 1 AND 5),
   labels            text[] NOT NULL DEFAULT '{}'
                     CHECK (labels <@ ARRAY['calm','content','happy','excited','tense','stressed',
                                            'sad','tired','bored','focused','restless','neutral']::text[]),
-  note_ciphertext   bytea,                             -- AES-256-GCM, ≤500 chars plaintext
+  note_ciphertext   bytea,                             -- nonce + AES-256-GCM, ≤500 chars plaintext
   note_key_id       text,
   desired_goal      text CHECK (desired_goal IN ('focus','relax','energise','uplift','wind_down','match_mood','explore')),
-  desired_valence   real CHECK (desired_valence BETWEEN -1 AND 1),
-  desired_arousal   real CHECK (desired_arousal BETWEEN -1 AND 1),
+  desired_valence   double precision CHECK (desired_valence BETWEEN -1 AND 1),
+  desired_arousal   double precision CHECK (desired_arousal BETWEEN -1 AND 1),
   activity          text CHECK (activity IN ('working','studying','commuting','exercising','relaxing','socialising','other')),
-  session_id        uuid,                              -- FK added after activity.listening_sessions exists
   data_origin       text NOT NULL DEFAULT 'real' CHECK (data_origin IN ('real','demo')),
   created_at        timestamptz NOT NULL DEFAULT now(),
-  CONSTRAINT mood_checkins_note_key_ck CHECK ((note_ciphertext IS NULL) = (note_key_id IS NULL))
+  CONSTRAINT mood_checkins_note_key_ck CHECK ((note_ciphertext IS NULL) = (note_key_id IS NULL)),
+  CONSTRAINT mood_checkins_desired_point_ck CHECK ((desired_valence IS NULL) = (desired_arousal IS NULL))
 );
-CREATE INDEX mood_checkins_user_time_idx ON wellbeing.mood_checkins (user_id, created_at DESC);
+CREATE INDEX mood_checkins_user_idx ON wellbeing.mood_checkins (user_id, id DESC);
+-- Later, with listening sessions: kind ('standalone','pre_session','post_session') and session_id.
 
+
+-- P1, not built
 CREATE TABLE wellbeing.daily_logs (
   id             uuid PRIMARY KEY,
   user_id        uuid NOT NULL REFERENCES identity.users(id) ON DELETE CASCADE,
@@ -539,8 +542,7 @@ CREATE TABLE activity.listening_sessions (
 CREATE INDEX listening_sessions_user_idx ON activity.listening_sessions (user_id, started_at DESC);
 
 ALTER TABLE wellbeing.mood_checkins
-  ADD CONSTRAINT mood_checkins_session_fk FOREIGN KEY (session_id)
-  REFERENCES activity.listening_sessions(id) ON DELETE SET NULL;
+  ADD COLUMN session_id uuid REFERENCES activity.listening_sessions(id) ON DELETE SET NULL;
 
 -- Built (0010_plays). A play is of a catalogue track, or of a report song in YouTube's player.
 CREATE TABLE activity.plays (
@@ -783,7 +785,7 @@ Every table below is included in `POST /me/export` and is purged on account dele
 | Data | Retention | Mechanism |
 |---|---|---|
 | Account, profile, preferences | Life of the account. Purged within 30 days of a deletion request (7-day grace period + purge job). | `PrivacyService.purge_deleted_accounts`: at every API start, then hourly, until a scheduler exists |
-| Mood check-ins, daily logs | Until the user deletes them, withdraws consent (+30 days), or deletes the account | User action / `purge_wellbeing_requests` job |
+| Mood check-ins, daily logs | Until the user deletes them, withdraws consent (+30 days), or deletes the account | User action / `PrivacyService.purge_withdrawn_checkins`: at every API start, then hourly, until a scheduler exists |
 | Plays, feedback, library, playlists | Life of the account, or until the user deletes them | User action / cascade |
 | Recommendation logs | Identifiable for 180 days. After that: if the user granted `product_analytics`, de-identified (`user_id`, `checkin_id`, `target_*` set to NULL) and kept for 24 months for offline evaluation, then deleted. Otherwise deleted at 180 days ([SECURITY_AND_PRIVACY.md](SECURITY_AND_PRIVACY.md) §5.1). | `deidentify_reco_logs` and `expire_reco_logs` jobs |
 | Auth sessions | 30-day expiry. Rows deleted 30 days after expiry or revocation. | Until a scheduler exists: the user's old rows go at each sign-in. Later: `cleanup_sessions` job |
@@ -802,7 +804,7 @@ Every table below is included in `POST /me/export` and is purged on account dele
 
 - **Hot paths:**
   - user history: `plays (user_id, id DESC)`
-  - check-ins: `(user_id, created_at DESC)`
+  - check-ins: `(user_id, id DESC)`
   - recommendation filters: `track_ratings` primary key, plus recent plays by user
   - search: GIN FTS + trigram
   - similar tracks: HNSW on `track_embeddings`

@@ -50,7 +50,7 @@ export function WelcomePage() {
           ))}
         </div>
         <p className="text-sm text-fg-muted">
-          Check-ins, patterns and suggestions are not built yet. Your choices count from the day they arrive.
+          Patterns and suggestions are not built yet. Your choices about them count from the day they arrive.
         </p>
         <FormError>{saving.isError && formMessage(saving.error)}</FormError>
         <SubmitButton isBusy={saving.isPending}>Save and continue</SubmitButton>
