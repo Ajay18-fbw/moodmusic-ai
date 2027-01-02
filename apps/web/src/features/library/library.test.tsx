@@ -337,7 +337,7 @@ describe("songs with a report", () => {
     await expectNoAxeViolations(container);
   });
 
-  it("are sorted and removed like tracks, and offer no 'Play all' on their own", async () => {
+  it("are sorted and removed like tracks", async () => {
     playlists = [makePlaylist("p1", "Mixed", ["One", "s1"])];
     await open("/library/playlists/p1");
     await userEvent.click(await button("Move Example Song by Example Singer up"));
@@ -345,6 +345,5 @@ describe("songs with a report", () => {
     await userEvent.click(await button("Remove One by Lumen Fields from the playlist"));
     await waitFor(() => expect(inPlaylist()).toEqual(["s1"]));
     expect(screen.getByRole("link", { name: "Example Song" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Play all" })).not.toBeInTheDocument();
   });
 });

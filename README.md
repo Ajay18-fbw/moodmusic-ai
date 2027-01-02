@@ -24,7 +24,7 @@ What it is **not**: a medical or therapy product, a streaming service for mainst
 |---|---|---|
 | Song search and reports | MusicBrainz for any song, mainstream included; mood comes from listener ratings. | [ADR-011](docs/adr/0011-song-reports-musicbrainz-jamendo.md) |
 | Catalogue and playback | Jamendo (CC-licensed, non-commercial terms) + local demo tracks, behind provider adapters. **Spotify excluded** from the MVP. | [DATA_SOURCES.md](DATA_SOURCES.md) |
-| Playing famous songs | YouTube's own player on the song page. Needs your own free key in `MM_YOUTUBE_API_KEY`. | [ADR-012](docs/adr/0012-youtube-player-for-songs.md) |
+| Playing famous songs | YouTube's own player on the song page and in playlists. Needs your own free key in `MM_YOUTUBE_API_KEY`. | [ADR-012](docs/adr/0012-youtube-player-for-songs.md) |
 | Architecture | Modular-monolith FastAPI + React/TS SPA + PostgreSQL (pgvector, pg_trgm) + offline ML pipelines | [SYSTEM_ARCHITECTURE.md](SYSTEM_ARCHITECTURE.md) |
 | Recommender | Content-based + uncertainty-aware mood fit + goal context + novelty, MMR diversity, exact explanations. CF/MF/LTR later, once data exists. | [RECOMMENDATION_ENGINE.md](RECOMMENDATION_ENGINE.md) |
 | ML | Own audio features (librosa); DEAM-trained perceived-emotion model; baselines before deep learning; reproducible experiments | [ML_STRATEGY.md](ML_STRATEGY.md) |
