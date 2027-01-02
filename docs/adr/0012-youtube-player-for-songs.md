@@ -1,6 +1,6 @@
 # ADR-012: Famous songs play in YouTube's own player
 
-- **Status:** Accepted by the product owner (2026-12-23)
+- **Status:** Accepted by the product owner (2026-12-23); extended to playlist pages by [ADR-013](0013-playlists-with-youtube-songs.md)
 - **Context links:** [ADR-005](0005-provider-adapters-no-spotify-mvp.md), [ADR-011](0011-song-reports-musicbrainz-jamendo.md), [DATA_SOURCES.md](../../DATA_SOURCES.md) §5.4
 
 ## Context

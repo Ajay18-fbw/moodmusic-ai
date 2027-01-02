@@ -11,6 +11,8 @@ import { useChangePlaylist, useDeletePlaylist, useForgetPlaylistOnLeave, usePlay
 import { itemName, itemPath, type Keepable } from "./item";
 import { OnlySignedIn } from "./LibraryLayout";
 import { PlaylistForm } from "./PlaylistForm";
+import { PlaylistPlayer } from "./PlaylistPlayer";
+import { usePlaylistRun } from "./usePlaylistRun";
 import { countTracks } from "./words";
 
 const HEADING = "font-display text-4xl font-semibold tracking-tight break-words outline-none";
@@ -159,6 +161,10 @@ function Tracks({ playlist: { id, items, missing_count } }: { playlist: Playlist
     list.current?.focus();
   }
 
+  // Without songs, our own player is enough. It also goes on when the page is left.
+  const run = usePlaylistRun(items);
+  const needsYouTube = items.some(({ song }) => song);
+
   const hasFailed = sorting.isError || removing.isError;
   return (
     <section aria-label="Tracks" className="flex flex-col gap-3">
@@ -170,6 +176,7 @@ function Tracks({ playlist: { id, items, missing_count } }: { playlist: Playlist
           That change was not saved. The list shows what is stored. Try again.
         </p>
       )}
+      {(needsYouTube || run.turn) && <PlaylistPlayer run={run} />}
       <div ref={list} tabIndex={-1} className="flex flex-col gap-3 outline-none">
         {items.length === 0 ? (
           missing_count === 0 && (
@@ -185,6 +192,8 @@ function Tracks({ playlist: { id, items, missing_count } }: { playlist: Playlist
           <ItemRows
             items={items}
             isOrdered
+            onPlayFrom={needsYouTube ? run.start : undefined}
+            currentSong={run.turn?.song?.mbid}
             actions={(item, index) => (
               <div className="flex">
                 <RowButton

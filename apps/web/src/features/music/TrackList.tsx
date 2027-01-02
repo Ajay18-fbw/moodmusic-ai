@@ -59,13 +59,37 @@ function TrackRow({ track, onPlay, actions }: TrackRowProps) {
   );
 }
 
-/** Songs play only in YouTube's own player, which lives on their report page (ADR-012). */
-function SongRow({ song, actions }: { song: NonNullable<LibraryItem["song"]>; actions: ReactNode }) {
+interface SongRowProps {
+  song: NonNullable<LibraryItem["song"]>;
+  actions: ReactNode;
+  /** Only where YouTube's player can open on the same page (ADR-013). */
+  onPlay: (() => void) | undefined;
+  isCurrent: boolean;
+}
+
+function SongRow({ song, actions, onPlay, isCurrent }: SongRowProps) {
   return (
-    <li className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1 py-3">
+    <li
+      aria-current={isCurrent ? "true" : undefined}
+      className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1 py-3"
+    >
       <div className="flex min-w-0 basis-60 grow items-center gap-3">
-        {/* Where tracks have their play button. */}
-        <span aria-hidden="true" className="size-11 shrink-0" />
+        {onPlay ? (
+          <button
+            type="button"
+            onClick={onPlay}
+            aria-label={`Play ${itemName(songItem(song))} with YouTube`}
+            className={[
+              "grid size-11 shrink-0 place-items-center rounded-full border transition-colors",
+              isCurrent ? "border-ember bg-ember text-ink" : "border-fg-muted/60 hover:bg-raised",
+            ].join(" ")}
+          >
+            <Icon name="play" />
+          </button>
+        ) : (
+          // Where tracks have their play button.
+          <span aria-hidden="true" className="size-11 shrink-0" />
+        )}
         <Artwork url={null} className="size-12" />
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <Link to={`/songs/${song.mbid}`} className="font-medium break-words hover:underline">
@@ -74,7 +98,9 @@ function SongRow({ song, actions }: { song: NonNullable<LibraryItem["song"]>; ac
           <span className="text-sm break-words text-fg-muted">
             <bdi>{song.artist}</bdi>
           </span>
-          <span className="text-xs text-fg-muted">Plays with YouTube on its own page</span>
+          <span className="text-xs text-fg-muted">
+            {onPlay ? "Plays with YouTube" : "Plays with YouTube on its own page"}
+          </span>
         </div>
       </div>
       {actions}
@@ -118,28 +144,31 @@ interface ItemRowsProps {
   isOrdered?: boolean;
   /** In place of the usual buttons. */
   actions?: (item: Keepable, index: number) => ReactNode;
+  /** Plays everything from this place on, songs too. Without it, songs are left out. */
+  onPlayFrom?: ((index: number) => void) | undefined;
+  currentSong?: string | undefined;
 }
 
-/** Tracks and songs, with a button that plays all the tracks. */
-export function ItemRows({ items, isOrdered = false, actions }: ItemRowsProps) {
+/** Tracks and songs, with a button that plays them. */
+export function ItemRows({ items, isOrdered = false, actions, onPlayFrom, currentSong }: ItemRowsProps) {
   const player = usePlayer();
   const playable = items.flatMap(({ track }) => (track?.playable ? [track] : []));
   const hasSongs = items.some(({ song }) => song);
   const List = isOrdered ? "ol" : "ul";
   return (
     <>
-      {(playable.length > 0 || !hasSongs) && (
+      {(playable.length > 0 || !hasSongs || onPlayFrom) && (
         <div className="flex flex-wrap items-center gap-3">
           <button
             type="button"
-            onClick={() => player.play(playable)}
-            disabled={playable.length === 0}
+            onClick={() => (onPlayFrom ? onPlayFrom(0) : player.play(playable))}
+            disabled={playable.length === 0 && !onPlayFrom}
             className="flex min-h-11 w-fit items-center gap-2 rounded-xl bg-ember px-4 font-medium text-ink transition-opacity hover:opacity-90 disabled:opacity-40"
           >
             <Icon name="play" />
             Play all
           </button>
-          {hasSongs && <span className="text-sm text-fg-muted">Leaves out the songs that need YouTube</span>}
+          {hasSongs && !onPlayFrom && <span className="text-sm text-fg-muted">Leaves out the songs that need YouTube</span>}
         </div>
       )}
       <List className="divide-y divide-line border-y border-line">
@@ -150,7 +179,7 @@ export function ItemRows({ items, isOrdered = false, actions }: ItemRowsProps) {
               <TrackRow
                 key={track.id}
                 track={track}
-                onPlay={() => player.play(playable, playable.indexOf(track))}
+                onPlay={() => (onPlayFrom ? onPlayFrom(index) : player.play(playable, playable.indexOf(track)))}
                 actions={actions?.(item, index) ?? <UsualActions item={item} track={track} />}
               />
             );
@@ -161,6 +190,8 @@ export function ItemRows({ items, isOrdered = false, actions }: ItemRowsProps) {
             <SongRow
               key={song.mbid}
               song={song}
+              onPlay={onPlayFrom && (() => onPlayFrom(index))}
+              isCurrent={song.mbid === currentSong}
               actions={actions?.(item, index) ?? <UsualActions item={item} track={null} />}
             />
           );

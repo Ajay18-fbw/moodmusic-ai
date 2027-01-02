@@ -141,13 +141,13 @@ The terms were read through a summarising tool, not line by line, and the search
 
 ### 5.4 YouTube player and Data API (checked 2026-12-23)
 
-Plays famous songs on their report page ([ADR-012](docs/adr/0012-youtube-player-for-songs.md)). What the rules ask, and what we do:
+Plays famous songs on their report page ([ADR-012](docs/adr/0012-youtube-player-for-songs.md)) and in playlists ([ADR-013](docs/adr/0013-playlists-with-youtube-songs.md)). What the rules ask, and what we do:
 
 | Rule | What we do |
 |---|---|
 | Player at least 200 by 200 pixels, nothing in front of it | At least 200 pixels high, placed in the middle of the screen when it opens |
-| No background play, no separate audio | The player lives on the song page only and closes when the page is left |
-| Autoplay only when more than half the player is visible, one at a time | It opens only on a press, and scrolls into view first |
+| No background play, no separate audio | The player lives on the song page or playlist page and closes when the page is left |
+| Autoplay only when more than half the player is visible, one at a time | It opens only on a press, and scrolls into view first. In a playlist the next video also waits until the tab can be seen |
 | The embedding site must be visible to YouTube | The frame sends our address (`strict-origin-when-cross-origin`) |
 | API data kept for 30 days at most | Deleted after 28 days |
 | YouTube results not mixed with others | Listed on their own, named as YouTube's |

@@ -1,11 +1,13 @@
-import { useQuery } from "@tanstack/react-query";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
-import { apiGet, apiPost, type SongVideosResponse } from "../../api/client";
+import { apiPost, type SongVideosResponse } from "../../api/client";
 import { Icon } from "../../components/Icon";
 import { useSession } from "../account/session";
 import { usePlayer } from "../player/context";
 import { formatDuration } from "./format";
+import { useSongVideos } from "./useSongVideos";
+import { embedUrl } from "./youtube";
+import { External, YouTubeNotice } from "./YouTubeNotice";
 
 type Unavailable = Extract<SongVideosResponse, { kind: "unavailable" }>["reason"];
 
@@ -16,22 +18,9 @@ const MESSAGES: Record<Unavailable, string> = {
   not_configured: "Playing songs from YouTube is not set up on this server.",
 };
 
-function embedUrl(videoId: string): string {
-  const params = new URLSearchParams({ autoplay: "1", playsinline: "1", rel: "0" });
-  return `https://www.youtube-nocookie.com/embed/${encodeURIComponent(videoId)}?${params}`;
-}
-
-function External({ href, children }: { href: string; children: ReactNode }) {
-  return (
-    <a href={href} target="_blank" rel="noopener noreferrer" className="text-tide underline">
-      {children}
-    </a>
-  );
-}
-
 /**
  * Plays a song in YouTube's own player (ADR-012). YouTube's rules: the player stays visible and
- * unchanged, so it lives on this page only and never in our player bar. Nothing is loaded from
+ * unchanged, so it lives on the page and never in our player bar. Nothing is loaded from
  * YouTube before the button is pressed.
  */
 export function SongVideo({ mbid, title }: { mbid: string; title: string }) {
@@ -40,14 +29,7 @@ export function SongVideo({ mbid, title }: { mbid: string; title: string }) {
   const [loadedId, setLoadedId] = useState<string | null>(null);
   const player = usePlayer();
   const isMusicOn = player.phase === "playing" || player.phase === "loading";
-  const videos = useQuery({
-    queryKey: ["songs", "videos", mbid],
-    queryFn: ({ signal }) =>
-      apiGet<SongVideosResponse>(`/songs/${encodeURIComponent(mbid)}/videos`, { signal }),
-    enabled: isOpen,
-    retry: false,
-    staleTime: ({ state }) => (state.data?.kind === "videos" ? Infinity : 0),
-  });
+  const videos = useSongVideos(mbid, { isWanted: isOpen });
 
   // One sound at a time: starting a track in the player bar closes the video.
   const wasMusicOn = useRef(isMusicOn);
@@ -163,12 +145,7 @@ export function SongVideo({ mbid, title }: { mbid: string; title: string }) {
           {problem}
         </p>
       )}
-      <p className="max-w-prose text-sm text-fg-muted">
-        This loads YouTube&rsquo;s own player, which can show ads. YouTube then sees your IP address. The{" "}
-        <External href="https://www.youtube.com/t/terms">YouTube Terms of Service</External> and{" "}
-        <External href="https://policies.google.com/privacy">Google Privacy Policy</External> apply. The song
-        stops when you leave this page.
-      </p>
+      <YouTubeNotice>The song stops when you leave this page.</YouTubeNotice>
     </section>
   );
 }
